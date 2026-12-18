@@ -151,7 +151,7 @@ export class PadStore {
         ) {
             const parent = folder.parent;
             try {
-                await this.app.vault.delete(folder);
+                await this.app.fileManager.trashFile(folder);
             } catch {
                 return;
             }

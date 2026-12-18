@@ -5,6 +5,16 @@ import { PadStore } from "./store";
 import { matchesDailyFormat } from "./paths";
 import { ICON, ICON_SVG } from "./icon";
 
+/** The part of Obsidian's unofficial internals this plugin reads (Daily notes settings). */
+interface InternalPluginsHost {
+    internalPlugins?: {
+        getPluginById?: (id: string) =>
+            | { instance?: { options?: { folder?: unknown; format?: unknown } } }
+            | null
+            | undefined;
+    };
+}
+
 export default class NoteScratchpadPlugin extends Plugin {
     settings: NoteScratchpadSettings = { ...DEFAULT_SETTINGS };
     store!: PadStore;
@@ -167,7 +177,7 @@ export default class NoteScratchpadPlugin extends Plugin {
         // Plugins that show several notes in one tab (such as Daily Notes Editor) move the
         // cursor between notes without opening a file, so focus changes are watched too.
         const onFocus = debounce(() => this.syncViews(), 150, true);
-        this.registerDomEvent(document, "focusin", () => onFocus());
+        this.registerDomEvent(activeDocument, "focusin", () => onFocus());
     }
 
     /**
@@ -188,8 +198,8 @@ export default class NoteScratchpadPlugin extends Plugin {
 
     private isDailyNote(file: TFile): boolean {
         // The Daily notes core plugin has no public API for its settings.
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const options = (this.app as any).internalPlugins?.getPluginById?.("daily-notes")?.instance?.options ?? {};
+        const internal = (this.app as unknown as InternalPluginsHost).internalPlugins;
+        const options = internal?.getPluginById?.("daily-notes")?.instance?.options ?? {};
         return matchesDailyFormat(
             file.path,
             typeof options.folder === "string" ? options.folder : "",
@@ -336,7 +346,8 @@ export default class NoteScratchpadPlugin extends Plugin {
     // ----- Settings -----
 
     async loadSettings() {
-        this.settings = Object.assign({}, DEFAULT_SETTINGS, await this.loadData());
+        const saved = (await this.loadData()) as Partial<NoteScratchpadSettings> | null;
+        this.settings = Object.assign({}, DEFAULT_SETTINGS, saved);
     }
 
     async saveSettings() {
