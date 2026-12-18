@@ -29,7 +29,13 @@ jobs:
         run: |
           tag="${GITHUB_REF#refs/tags/}"
 
-          gh release create "$tag" \
-            --title="$tag" \
-            --notes="Note Scratchpad $tag. See the README for what it does and how to install it." \
-            main.js manifest.json styles.css
+          # The release may already exist (created on GitHub's website) or not
+          # (a tag pushed with git). Either way it ends up with the three files.
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" main.js manifest.json styles.css --clobber
+          else
+            gh release create "$tag" \
+              --title="$tag" \
+              --notes="Note Scratchpad $tag. See the README for what it does and how to install it." \
+              main.js manifest.json styles.css
+          fi

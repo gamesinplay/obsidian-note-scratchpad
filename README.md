@@ -90,7 +90,7 @@ npm run dev     # rebuilds main.js on every change
 npm run build   # type-checks and makes a production build
 ```
 
-Pushing a tag that matches the version in `manifest.json` (for example `1.0.0`) builds the plugin and publishes a GitHub release with `main.js`, `manifest.json`, and `styles.css`.
+To release, publish a GitHub release (or push a tag) whose tag matches the version in `manifest.json`, for example `1.0.0`. A GitHub Action then builds the plugin and attaches `main.js`, `manifest.json`, and `styles.css` to the release.
 
 ## Credits
 
