@@ -1,4 +1,4 @@
-import { App, PluginSettingTab, Setting } from "obsidian";
+import { App, PluginSettingTab, Setting, SettingDefinitionItem } from "obsidian";
 import type NoteScratchpadPlugin from "./main";
 import { DEFAULT_FOLDER } from "./paths";
 
@@ -28,22 +28,106 @@ export const DEFAULT_SETTINGS: NoteScratchpadSettings = {
     canvasBackground: "#1b1b1b",
 };
 
+const FOLDER_DESC =
+    "Vault folder where scratchpads are kept, one Markdown file per note " +
+    "(plus a PNG when the note has a drawing). Changing this does not move " +
+    "existing scratchpads; rename the old folder in your vault to match.";
+const SCOPE_DESC =
+    "Daily notes are recognised by the folder and date format set in the Daily notes core plugin.";
+const SIDE_DESC = "Sidebar used when the scratchpad is first opened.";
+const REMOVE_DESC =
+    "When a note is deleted, send its scratchpad to the trash too. " +
+    "Turn off to keep scratchpads of deleted notes.";
+
 export class NoteScratchpadSettingTab extends PluginSettingTab {
     constructor(app: App, private plugin: NoteScratchpadPlugin) {
         super(app, plugin);
     }
 
+    /**
+     * Declarative settings, used by Obsidian 1.13 and later. They also make these
+     * settings appear in Obsidian's settings search.
+     */
+    getSettingDefinitions(): SettingDefinitionItem[] {
+        return [
+            {
+                name: "Scratchpad folder",
+                desc: FOLDER_DESC,
+                control: { type: "text", key: "folder", placeholder: DEFAULT_FOLDER },
+            },
+            {
+                name: "Notes that get a scratchpad",
+                desc: SCOPE_DESC,
+                control: {
+                    type: "dropdown",
+                    key: "scope",
+                    options: { all: "Every note", daily: "Daily notes only" },
+                },
+            },
+            {
+                name: "Open in",
+                desc: SIDE_DESC,
+                control: {
+                    type: "dropdown",
+                    key: "side",
+                    options: { right: "Right sidebar", left: "Left sidebar" },
+                },
+            },
+            {
+                name: "Remove scratchpad with its note",
+                desc: REMOVE_DESC,
+                control: { type: "toggle", key: "removeWithNote" },
+            },
+        ];
+    }
+
+    getControlValue(key: string): unknown {
+        const settings = this.plugin.settings;
+        switch (key) {
+            case "folder":
+                return settings.folder;
+            case "scope":
+                return settings.scope;
+            case "side":
+                return settings.side;
+            case "removeWithNote":
+                return settings.removeWithNote;
+            default:
+                return undefined;
+        }
+    }
+
+    async setControlValue(key: string, value: unknown): Promise<void> {
+        const settings = this.plugin.settings;
+        switch (key) {
+            case "folder":
+                this.plugin.changeFolder(typeof value === "string" ? value : "");
+                return;
+            case "scope":
+                settings.scope = value === "daily" ? "daily" : "all";
+                await this.plugin.saveSettings();
+                this.plugin.syncViews();
+                return;
+            case "side":
+                settings.side = value === "left" ? "left" : "right";
+                break;
+            case "removeWithNote":
+                settings.removeWithNote = value === true;
+                break;
+            default:
+                return;
+        }
+        await this.plugin.saveSettings();
+    }
+
+    /** The same settings, drawn by hand for Obsidian versions before 1.13. */
     display(): void {
         const { containerEl } = this;
         containerEl.empty();
 
         new Setting(containerEl)
             .setName("Scratchpad folder")
-            .setDesc(
-                "Vault folder where scratchpads are kept, one markdown file per note " +
-                "(plus a PNG when the note has a drawing). Changing this does not move " +
-                "existing scratchpads; rename the old folder in your vault to match."
-            )
+            .setDesc(FOLDER_DESC)
             .addText((text) =>
                 text
                     .setPlaceholder(DEFAULT_FOLDER)
@@ -53,10 +137,7 @@ export class NoteScratchpadSettingTab extends PluginSettingTab {
 
         new Setting(containerEl)
             .setName("Notes that get a scratchpad")
-            .setDesc(
-                "Daily notes are recognised by the folder and date format set in the " +
-                "Daily notes core plugin."
-            )
+            .setDesc(SCOPE_DESC)
             .addDropdown((dropdown) =>
                 dropdown
                     .addOption("all", "Every note")
@@ -71,7 +152,7 @@ export class NoteScratchpadSettingTab extends PluginSettingTab {
 
         new Setting(containerEl)
             .setName("Open in")
-            .setDesc("Sidebar used when the scratchpad is first opened.")
+            .setDesc(SIDE_DESC)
             .addDropdown((dropdown) =>
                 dropdown
                     .addOption("right", "Right sidebar")
@@ -85,10 +166,7 @@ export class NoteScratchpadSettingTab extends PluginSettingTab {
 
         new Setting(containerEl)
             .setName("Remove scratchpad with its note")
-            .setDesc(
-                "When a note is deleted, send its scratchpad to the trash too. " +
-                "Turn off to keep scratchpads of deleted notes."
-            )
+            .setDesc(REMOVE_DESC)
             .addToggle((toggle) =>
                 toggle
                     .setValue(this.plugin.settings.removeWithNote)

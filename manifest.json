@@ -1,7 +1,7 @@
 {
 	"id": "note-scratchpad",
 	"name": "Note Scratchpad",
-	"version": "1.0.0",
+	"version": "1.0.1",
 	"minAppVersion": "1.7.2",
 	"description": "Keep a separate scratchpad for every note: quick text and a freehand drawing in the sidebar that follow the note you have open.",
 	"author": "Jeff Miller",

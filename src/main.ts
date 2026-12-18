@@ -15,6 +15,13 @@ interface InternalPluginsHost {
     };
 }
 
+/** Strict date parsing with the moment library that Obsidian bundles. */
+const parseDate = moment as unknown as (
+    value: string,
+    format: string,
+    strict: boolean
+) => { isValid(): boolean };
+
 export default class NoteScratchpadPlugin extends Plugin {
     settings: NoteScratchpadSettings = { ...DEFAULT_SETTINGS };
     store!: PadStore;
@@ -204,7 +211,7 @@ export default class NoteScratchpadPlugin extends Plugin {
             file.path,
             typeof options.folder === "string" ? options.folder : "",
             typeof options.format === "string" && options.format ? options.format : "YYYY-MM-DD",
-            (value, format) => moment(value, format, true).isValid()
+            (value, format) => parseDate(value, format, true).isValid()
         );
     }
 
