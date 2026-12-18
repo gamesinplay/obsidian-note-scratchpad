@@ -1,16 +1,32 @@
-import { ItemView, Notice, WorkspaceLeaf, setIcon, Scope, debounce } from "obsidian";
-import ScratchpadPlugin from "./main";
+import { ItemView, Scope, TFile, WorkspaceLeaf, debounce, setIcon } from "obsidian";
+import type NoteScratchpadPlugin from "./main";
 
-export const VIEW_TYPE_SCRATCHPAD = "scratchpad-view";
+export const VIEW_TYPE_NOTE_SCRATCHPAD = "note-scratchpad-view";
+
+const SAVE_DELAY_MS = 1000;
+const MAX_CANVAS_HISTORY_SIZE = 20;
+const MAX_TEXT_HISTORY_SIZE = 50;
 
 export class ScratchpadView extends ItemView {
     private textarea!: HTMLTextAreaElement;
     private canvas: HTMLCanvasElement;
     private ctx: CanvasRenderingContext2D | null = null;
-    
-    private activeTab: 'text' | 'canvas' = 'text';
+
+    private noteTitleEl!: HTMLElement;
+    private pinButton!: HTMLElement;
+    private textTab!: HTMLElement;
+    private canvasTab!: HTMLElement;
     private textContainer!: HTMLDivElement;
     private canvasContainer!: HTMLDivElement;
+
+    /** The note whose scratchpad is showing, or null when there is none. */
+    private target: TFile | null = null;
+    private pinned = false;
+    private textDirty = false;
+    private drawingDirty = false;
+    /** True when the oldest canvas undo step already contains a drawing. */
+    private baselineHasDrawing = false;
+    private loadToken = 0;
 
     private drawing = false;
     private lastX = 0;
@@ -23,85 +39,75 @@ export class ScratchpadView extends ItemView {
 
     private textHistory: string[] = [];
     private textIndex = -1;
-    private isTyping = false;
 
-    private plugin: ScratchpadPlugin;
-    private debouncedSaveCanvasSnapshot: ReturnType<typeof debounce>;
-    private debouncedSaveTextSnapshot!: ReturnType<typeof debounce>;
+    private plugin: NoteScratchpadPlugin;
+    private debouncedTextSnapshot: ReturnType<typeof debounce>;
+    private debouncedSave: ReturnType<typeof debounce>;
 
-    constructor(leaf: WorkspaceLeaf, plugin: ScratchpadPlugin) {
+    constructor(leaf: WorkspaceLeaf, plugin: NoteScratchpadPlugin) {
         super(leaf);
         this.canvas = createEl("canvas");
         this.plugin = plugin;
         this.brushColor = this.getBrushColorFromCSS();
         this.brushSize = this.getBrushSizeFromCSS();
 
-        this.debouncedSaveCanvasSnapshot = debounce(() => {
-            this.saveCanvasSnapshotInternal();
-        }, 600, true);
+        this.debouncedTextSnapshot = debounce(() => this.saveTextSnapshot(), 600, true);
+        this.debouncedSave = debounce(() => void this.flush(), SAVE_DELAY_MS, true);
     }
 
     getViewType(): string {
-        return VIEW_TYPE_SCRATCHPAD;
+        return VIEW_TYPE_NOTE_SCRATCHPAD;
     }
 
     getDisplayText(): string {
-        return "Scratchpad";
+        return "Note Scratchpad";
+    }
+
+    getIcon(): string {
+        return "sticky-note";
     }
 
     async onOpen(): Promise<void> {
         this.contentEl.empty();
-        this.contentEl.addClass("scratchpad-container");
+        this.contentEl.addClass("note-scratchpad-container");
 
-        // Create Tabs
-        const tabContainer = this.contentEl.createDiv({ cls: "scratchpad-tabs" });
-        const textTab = tabContainer.createEl("div", { cls: "scratchpad-tab active", text: "Text" });
-        const canvasTab = tabContainer.createEl("div", { cls: "scratchpad-tab", text: "Canvas" });
-        const saveTab = tabContainer.createEl("div", { cls: "scratchpad-tab", text: "Save" });
+        // Header: which note this pad belongs to, and the pin toggle
+        const header = this.contentEl.createDiv({ cls: "note-scratchpad-header" });
+        this.noteTitleEl = header.createDiv({ cls: "note-scratchpad-title" });
+        this.pinButton = header.createDiv({ cls: "clickable-icon note-scratchpad-pin" });
+        this.makeKeyboardClickable(this.pinButton, () => this.togglePin());
 
-        // Create Containers
-        this.textContainer = this.contentEl.createDiv({ cls: "scratchpad-view-area active" });
-        this.canvasContainer = this.contentEl.createDiv({ cls: "scratchpad-view-area" });
+        // Tabs
+        const tabContainer = this.contentEl.createDiv({ cls: "note-scratchpad-tabs" });
+        this.textTab = tabContainer.createDiv({ cls: "note-scratchpad-tab active", text: "Text" });
+        this.canvasTab = tabContainer.createDiv({ cls: "note-scratchpad-tab", text: "Drawing" });
+        this.makeKeyboardClickable(this.textTab, () => this.showTab("text"));
+        this.makeKeyboardClickable(this.canvasTab, () => this.showTab("canvas"));
 
-        // Initialize content
+        // Containers
+        this.textContainer = this.contentEl.createDiv({ cls: "note-scratchpad-view-area active" });
+        this.canvasContainer = this.contentEl.createDiv({ cls: "note-scratchpad-view-area" });
+
         this.setupTextarea(this.textContainer);
         this.setupTextControls(this.textContainer);
         this.setupCanvas(this.canvasContainer);
         this.setupCanvasControls(this.canvasContainer);
-
-        // Tab Logic
-        textTab.onclick = () => this.switchTab('text', textTab, canvasTab);
-        canvasTab.onclick = () => this.switchTab('canvas', textTab, canvasTab);
-        saveTab.onclick = () => {
-            void this.saveContentToPlugin().then(() => new Notice('Saved!'));
-        };
-        
-        this.scope = new Scope(this.app.scope);
-
-        await this.loadContentFromPlugin();
-        this.resizeCanvas();
-
-        if (this.canvasHistory.length === 0 && this.ctx) {
-            this.saveCanvasSnapshot();
-        }
-        if (this.textHistory.length === 0) {
-            this.saveTextSnapshot();
-        }
-
         this.registerDrawingEvents();
 
+        this.scope = new Scope(this.app.scope);
         this.scope.register(["Mod"], "z", (evt) => this.handleUndo(evt));
         this.scope.register(["Mod", "Shift"], "z", (evt) => this.handleRedo(evt));
         this.scope.register(["Mod"], "y", (evt) => this.handleRedo(evt));
+
+        this.showEmptyPad();
+        this.renderHeader();
+
+        // Pick up the note that is open once the workspace has finished loading.
+        this.app.workspace.onLayoutReady(() => this.plugin.syncView(this));
     }
 
-    private switchTab(tab: 'text' | 'canvas', textTab: HTMLElement, canvasTab: HTMLElement) {
-        this.activeTab = tab;
-        textTab.toggleClass('active', tab === 'text');
-        canvasTab.toggleClass('active', tab === 'canvas');
-        this.textContainer.toggleClass('active', tab === 'text');
-        this.canvasContainer.toggleClass('active', tab === 'canvas');
-        if (tab === 'canvas') this.resizeCanvas();
+    async onClose(): Promise<void> {
+        await this.flush();
     }
 
     onResize(): void {
@@ -109,83 +115,375 @@ export class ScratchpadView extends ItemView {
         this.resizeCanvas();
     }
 
+    // ----- Which note the pad belongs to -----
+
+    getTarget(): TFile | null {
+        return this.target;
+    }
+
+    isPinned(): boolean {
+        return this.pinned;
+    }
+
+    /**
+     * Shows the scratchpad of `note` (or the empty state for null). Whatever is on screen
+     * is saved to its own note first. Ignored while pinned unless `force` is set.
+     */
+    showNote(note: TFile | null, force = false): void {
+        if (this.pinned && !force) return;
+        if (note === this.target) return;
+        void this.plugin.enqueue(async () => {
+            if (note === this.target) return;
+            await this.saveNow();
+            this.target = note;
+            await this.loadTarget();
+        });
+    }
+
+    /** Re-reads the current pad from disk (after the storage folder setting changes). */
+    reload(): void {
+        void this.plugin.enqueue(async () => {
+            await this.loadTarget();
+        });
+    }
+
+    /** Drops the current pad without saving it. Used when its note has been deleted. */
+    forget(): void {
+        this.textDirty = false;
+        this.drawingDirty = false;
+        this.target = null;
+        this.pinned = false;
+        this.loadToken++;
+        this.showEmptyPad();
+        this.renderHeader();
+    }
+
+    togglePin(): void {
+        if (!this.target) return;
+        this.pinned = !this.pinned;
+        this.renderHeader();
+        if (!this.pinned) this.plugin.syncView(this);
+    }
+
+    refreshHeader(): void {
+        this.renderHeader();
+    }
+
+    /** Saves anything unsaved. Safe to call at any time. */
+    flush(): Promise<unknown> {
+        return this.plugin.enqueue(() => this.saveNow());
+    }
+
+    /** The pad's text file changed on disk (another device, or edited as a note). */
+    onPadTextChangedOnDisk(): void {
+        if (!this.target || this.textDirty) return;
+        void this.plugin.enqueue(async () => {
+            const note = this.target;
+            if (!note || this.textDirty) return;
+            const text = await this.plugin.store.readText(note.path);
+            if (note !== this.target || this.textDirty || text === this.textarea.value) return;
+            this.textarea.value = text;
+            this.saveTextSnapshot();
+        });
+    }
+
+    private async saveNow(): Promise<void> {
+        const note = this.target;
+        if (!note) return;
+        if (this.textDirty) {
+            this.textDirty = false;
+            try {
+                await this.plugin.store.writeText(note.path, this.textarea.value);
+            } catch (error) {
+                this.textDirty = true;
+                throw error;
+            }
+        }
+        if (this.drawingDirty) {
+            this.drawingDirty = false;
+            try {
+                if (!this.hasDrawing()) {
+                    await this.plugin.store.writeDrawing(note.path, null);
+                } else {
+                    const data = await this.canvasToPng();
+                    // No usable image (canvas has no size yet): leave the saved file alone.
+                    if (data) await this.plugin.store.writeDrawing(note.path, data);
+                }
+            } catch (error) {
+                this.drawingDirty = true;
+                throw error;
+            }
+        }
+    }
+
+    private async loadTarget(): Promise<void> {
+        const token = ++this.loadToken;
+        const note = this.target;
+        this.renderHeader();
+        if (!note) {
+            this.showEmptyPad();
+            return;
+        }
+
+        const text = await this.plugin.store.readText(note.path);
+        const drawing = await this.plugin.store.readDrawing(note.path);
+        if (token !== this.loadToken) return;
+
+        this.textarea.disabled = false;
+        this.textarea.placeholder = "Quick notes for this note...";
+        this.textarea.value = text;
+        this.textHistory = [text];
+        this.textIndex = 0;
+        this.textDirty = false;
+
+        this.drawingDirty = false;
+        if (drawing) {
+            this.showDrawing(drawing, token);
+        } else {
+            this.resetCanvas();
+        }
+    }
+
+    private showEmptyPad(): void {
+        this.textarea.value = "";
+        this.textarea.disabled = true;
+        this.textarea.placeholder =
+            this.plugin.settings.scope === "daily"
+                ? "Open a daily note to use its scratchpad."
+                : "Open a note to use its scratchpad.";
+        this.textHistory = [""];
+        this.textIndex = 0;
+        this.textDirty = false;
+        this.drawingDirty = false;
+        this.resetCanvas();
+    }
+
+    private renderHeader(): void {
+        this.noteTitleEl.setText(this.target ? this.target.basename : "No note");
+        this.noteTitleEl.setAttribute("aria-label", this.target ? this.target.path : "");
+        setIcon(this.pinButton, this.pinned ? "pin" : "pin-off");
+        this.pinButton.toggleClass("is-active", this.pinned);
+        this.pinButton.setAttribute(
+            "aria-label",
+            this.pinned ? "Unpin (follow the open note)" : "Pin to this note"
+        );
+    }
+
+    private makeKeyboardClickable(el: HTMLElement, action: () => void): void {
+        el.tabIndex = 0;
+        el.setAttribute("role", "button");
+        this.registerDomEvent(el, "click", () => action());
+        this.registerDomEvent(el, "keydown", (evt: KeyboardEvent) => {
+            if (evt.key === "Enter" || evt.key === " ") {
+                evt.preventDefault();
+                action();
+            }
+        });
+    }
+
+    // ----- Tabs and focus -----
+
+    showTab(tab: "text" | "canvas"): void {
+        this.textTab.toggleClass("active", tab === "text");
+        this.canvasTab.toggleClass("active", tab === "canvas");
+        this.textContainer.toggleClass("active", tab === "text");
+        this.canvasContainer.toggleClass("active", tab === "canvas");
+        if (tab === "canvas") {
+            this.resizeCanvas();
+            this.canvas.focus();
+        }
+    }
+
+    focusText(): void {
+        this.showTab("text");
+        this.textarea.focus();
+    }
+
+    // ----- Text -----
+
+    private setupTextarea(container: HTMLElement) {
+        this.textarea = container.createEl("textarea", {
+            cls: "note-scratchpad-textarea",
+        });
+        this.registerDomEvent(this.textarea, "input", () => {
+            this.debouncedTextSnapshot();
+            this.markTextDirty();
+        });
+    }
+
+    private setupTextControls(container: HTMLElement) {
+        const controls = container.createDiv({ cls: "note-scratchpad-controls" });
+        const clearButton = controls.createEl("button", { attr: { "aria-label": "Clear text" } });
+        setIcon(clearButton, "eraser");
+        this.registerDomEvent(clearButton, "click", () => this.clearText());
+    }
+
+    private markTextDirty(): void {
+        if (!this.target) return;
+        this.textDirty = true;
+        this.debouncedSave();
+    }
+
+    clearText(): void {
+        if (!this.target) return;
+        this.textarea.value = "";
+        this.saveTextSnapshot(); // keeps the cleared text reachable with undo
+        this.markTextDirty();
+    }
+
+    /** Adds text to the end of the pad on screen. Returns false when no pad is showing. */
+    appendText(addition: string): boolean {
+        if (!this.target) return false;
+        const current = this.textarea.value;
+        this.textarea.value = current ? `${current}\n\n${addition}` : addition;
+        this.saveTextSnapshot();
+        this.markTextDirty();
+        return true;
+    }
+
+    private saveTextSnapshot() {
+        const value = this.textarea.value;
+        if (this.textIndex < 0 || value !== this.textHistory[this.textIndex]) {
+            if (this.textIndex < this.textHistory.length - 1) {
+                this.textHistory = this.textHistory.slice(0, this.textIndex + 1);
+            }
+            this.textHistory.push(value);
+            this.textIndex = this.textHistory.length - 1;
+
+            if (this.textHistory.length > MAX_TEXT_HISTORY_SIZE) {
+                this.textHistory.shift();
+                this.textIndex--;
+            }
+        }
+    }
+
+    private undoText() {
+        this.saveTextSnapshot(); // capture anything typed since the last snapshot
+        if (this.textIndex <= 0) return;
+        this.textIndex--;
+        this.textarea.value = this.textHistory[this.textIndex];
+        this.markTextDirty();
+    }
+
+    private redoText() {
+        if (this.textIndex >= this.textHistory.length - 1) return;
+        this.textIndex++;
+        this.textarea.value = this.textHistory[this.textIndex];
+        this.markTextDirty();
+    }
+
+    // ----- Drawing -----
+
     private getBrushColorFromCSS(): string {
-        return getComputedStyle(activeDocument.documentElement).getPropertyValue("--scratchpad-brush-color").trim() || "#FFFFFF";
+        return getComputedStyle(activeDocument.documentElement).getPropertyValue("--note-scratchpad-brush-color").trim() || "#FFFFFF";
     }
 
     private getBrushSizeFromCSS(): number {
-        const val = getComputedStyle(activeDocument.documentElement).getPropertyValue("--scratchpad-brush-size").trim();
+        const val = getComputedStyle(activeDocument.documentElement).getPropertyValue("--note-scratchpad-brush-size").trim();
         const size = parseInt(val, 10);
         return isNaN(size) ? 2 : size;
     }
 
-    private setupTextarea(container: HTMLElement) {
-        this.textarea = container.createEl("textarea", {
-            cls: "scratchpad-textarea",
-            attr: { placeholder: "Quick notes here..." },
-        });
-
-        this.debouncedSaveTextSnapshot = debounce(
-            () => {
-                if (this.isTyping) return;
-                this.isTyping = true;
-                this.saveTextSnapshot();
-                this.isTyping = false;
-            },
-            600,
-            true
-        );
-        this.textarea.addEventListener("input", this.debouncedSaveTextSnapshot);
-    }
-
-    private setupTextControls(container: HTMLElement) {
-        const controls = container.createDiv({ cls: "scratchpad-controls" });
-        const clearNoteBtn = controls.createEl("button", { text: "Clear Note" });
-        setIcon(clearNoteBtn, 'eraser');
-        clearNoteBtn.addEventListener("click", async () => {
-            this.textarea.value = "";
-            this.textHistory = [""];
-            this.textIndex = 0;
-            void this.plugin.saveScratchpadContent("", "");
-        });
-    }
-
     private setupCanvas(container: HTMLElement) {
-        this.canvas.classList.add("scratchpad-canvas");
+        this.canvas.classList.add("note-scratchpad-canvas");
         this.canvas.tabIndex = 0;
         this.ctx = this.canvas.getContext("2d", { willReadFrequently: true });
         container.appendChild(this.canvas);
     }
 
     private setupCanvasControls(container: HTMLElement) {
-        const controls = container.createDiv({ cls: "scratchpad-controls" });
+        const controls = container.createDiv({ cls: "note-scratchpad-controls" });
 
-        const colorInput = controls.createEl("input", { type: "color", value: this.brushColor });
-        colorInput.addEventListener("input", (e) => {
-            this.brushColor = (e.target as HTMLInputElement).value;
+        const colorInput = controls.createEl("input", {
+            type: "color",
+            value: this.brushColor,
+            attr: { "aria-label": "Brush color" },
+        });
+        this.registerDomEvent(colorInput, "input", () => {
+            this.brushColor = colorInput.value;
         });
 
         const sizeSlider = controls.createEl("input", {
             type: "range",
             value: this.brushSize.toString(),
-            attr: { min: "1", max: "20" }
+            attr: { min: "1", max: "20", "aria-label": "Brush size" },
         });
-        sizeSlider.addEventListener("input", (e) => {
-            this.brushSize = parseInt((e.target as HTMLInputElement).value, 10);
+        this.registerDomEvent(sizeSlider, "input", () => {
+            this.brushSize = parseInt(sizeSlider.value, 10);
         });
 
-        const clearCanvasBtn = controls.createEl("button");
-        setIcon(clearCanvasBtn, 'eraser');
-        clearCanvasBtn.addEventListener("click", async () => {
-            if (!this.ctx) return;
+        const clearButton = controls.createEl("button", { attr: { "aria-label": "Clear drawing" } });
+        setIcon(clearButton, "eraser");
+        this.registerDomEvent(clearButton, "click", () => this.clearDrawing());
+    }
+
+    clearDrawing(): void {
+        if (!this.target) return;
+        this.resetCanvas();
+        this.markDrawingDirty();
+    }
+
+    private markDrawingDirty(): void {
+        if (!this.target) return;
+        this.drawingDirty = true;
+        this.debouncedSave();
+    }
+
+    private hasDrawing(): boolean {
+        return this.baselineHasDrawing || this.canvasIndex > 0;
+    }
+
+    /** Blank canvas with a single blank undo step. */
+    private resetCanvas(): void {
+        if (this.ctx) {
+            this.ctx.save();
+            this.ctx.setTransform(1, 0, 0, 1, 0, 0);
             this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
-            this.canvasHistory = [];
-            this.canvasIndex = -1;
-            this.saveCanvasSnapshot();
-            void this.plugin.saveScratchpadContent(this.textarea.value, "");
+            this.ctx.restore();
+        }
+        this.canvasHistory = [];
+        this.canvasIndex = -1;
+        this.baselineHasDrawing = false;
+        this.saveCanvasSnapshot();
+    }
+
+    /** Puts a saved PNG on the canvas as the first undo step. */
+    private showDrawing(data: ArrayBuffer, token: number): void {
+        this.resetCanvas();
+        const url = URL.createObjectURL(new Blob([data], { type: "image/png" }));
+        const img = new Image();
+        img.onload = () => {
+            URL.revokeObjectURL(url);
+            if (token !== this.loadToken || img.width === 0 || img.height === 0) return;
+            const temp = createEl("canvas");
+            temp.width = img.width;
+            temp.height = img.height;
+            const tempCtx = temp.getContext("2d");
+            if (!tempCtx) return;
+            tempCtx.drawImage(img, 0, 0);
+            this.canvasHistory = [tempCtx.getImageData(0, 0, temp.width, temp.height)];
+            this.canvasIndex = 0;
+            this.baselineHasDrawing = true;
+            this.resizeCanvas();
+        };
+        img.onerror = () => URL.revokeObjectURL(url);
+        img.src = url;
+    }
+
+    private canvasToPng(): Promise<ArrayBuffer | null> {
+        return new Promise((resolve) => {
+            if (this.canvas.width === 0 || this.canvas.height === 0) {
+                resolve(null);
+                return;
+            }
+            this.canvas.toBlob((blob) => {
+                if (!blob) {
+                    resolve(null);
+                    return;
+                }
+                blob.arrayBuffer().then(resolve, () => resolve(null));
+            }, "image/png");
         });
-        
-        controls.append(colorInput, sizeSlider, clearCanvasBtn);
     }
 
     private registerDrawingEvents() {
@@ -201,6 +499,7 @@ export class ScratchpadView extends ItemView {
 
     private startDrawing = (e: MouseEvent | TouchEvent) => {
         e.preventDefault();
+        if (!this.target) return;
         this.drawing = true;
         this.canvas.focus();
         const { x, y } = this.getPointerPosition(e);
@@ -229,7 +528,8 @@ export class ScratchpadView extends ItemView {
         if (!this.drawing) return;
         this.drawing = false;
         this.saveCanvasSnapshot();
-    }
+        this.markDrawingDirty();
+    };
 
     private getPointerPosition(e: MouseEvent | TouchEvent) {
         const rect = this.canvas.getBoundingClientRect();
@@ -245,6 +545,7 @@ export class ScratchpadView extends ItemView {
         return { x: clientX - rect.left, y: clientY - rect.top };
     }
 
+    /** Fits the canvas to its box and redraws the current undo step into it. */
     private resizeCanvas() {
         const rect = this.canvas.getBoundingClientRect();
         if (!this.ctx || rect.width === 0 || rect.height === 0) {
@@ -265,10 +566,10 @@ export class ScratchpadView extends ItemView {
         this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
 
         if (snapshot) {
-            const tempCanvas = createEl('canvas');
+            const tempCanvas = createEl("canvas");
             tempCanvas.width = snapshot.width;
             tempCanvas.height = snapshot.height;
-            const tempCtx = tempCanvas.getContext('2d');
+            const tempCtx = tempCanvas.getContext("2d");
             if (tempCtx) {
                 tempCtx.putImageData(snapshot, 0, 0);
                 this.ctx.drawImage(tempCanvas, 0, 0, this.canvas.width, this.canvas.height);
@@ -280,11 +581,7 @@ export class ScratchpadView extends ItemView {
     }
 
     private saveCanvasSnapshot(): void {
-        this.debouncedSaveCanvasSnapshot();
-    }
-
-    private saveCanvasSnapshotInternal(): void {
-        if (!this.ctx) return;
+        if (!this.ctx || this.canvas.width === 0 || this.canvas.height === 0) return;
 
         this.ctx.save();
         this.ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -298,58 +595,29 @@ export class ScratchpadView extends ItemView {
         this.canvasHistory.push(snapshot);
         this.canvasIndex = this.canvasHistory.length - 1;
 
-        const MAX_CANVAS_HISTORY_SIZE = 20;
         if (this.canvasHistory.length > MAX_CANVAS_HISTORY_SIZE) {
             this.canvasHistory.shift();
             this.canvasIndex--;
+            // The oldest remaining step now comes after at least one stroke.
+            this.baselineHasDrawing = true;
         }
     }
 
     private undoCanvas() {
-        if (this.canvasIndex <= 0) {
-            this.canvasIndex = -1;
-            this.canvasHistory = [];
-            this.resizeCanvas();
-            return;
-        }
+        if (this.canvasIndex <= 0) return;
         this.canvasIndex--;
         this.resizeCanvas();
+        this.markDrawingDirty();
     }
 
     private redoCanvas() {
         if (this.canvasIndex >= this.canvasHistory.length - 1) return;
         this.canvasIndex++;
         this.resizeCanvas();
+        this.markDrawingDirty();
     }
 
-    private saveTextSnapshot() {
-        const value = this.textarea.value;
-        if (this.textIndex < 0 || value !== this.textHistory[this.textIndex]) {
-            if (this.textIndex < this.textHistory.length - 1) {
-                this.textHistory = this.textHistory.slice(0, this.textIndex + 1);
-            }
-            this.textHistory.push(value);
-            this.textIndex = this.textHistory.length - 1;
-
-            const MAX_TEXT_HISTORY_SIZE = 50;
-            if (this.textHistory.length > MAX_TEXT_HISTORY_SIZE) {
-                this.textHistory.shift();
-                this.textIndex--;
-            }
-        }
-    }
-
-    private undoText() {
-        if (this.textIndex <= 0) return;
-        this.textIndex--;
-        this.textarea.value = this.textHistory[this.textIndex];
-    }
-
-    private redoText() {
-        if (this.textIndex >= this.textHistory.length - 1) return;
-        this.textIndex++;
-        this.textarea.value = this.textHistory[this.textIndex];
-    }
+    // ----- Undo / redo keys -----
 
     private handleUndo(evt: KeyboardEvent) {
         evt.preventDefault();
@@ -370,83 +638,6 @@ export class ScratchpadView extends ItemView {
             this.redoText();
         } else if (active === this.canvas) {
             this.redoCanvas();
-        }
-    }
-
-    public getTextValue(): string {
-        return this.textarea.value;
-    }
-
-    public setTextValue(val: string) {
-        this.textarea.value = val;
-        this.saveTextSnapshot(); // Adds to undo history
-    }
-
-    public async saveContentToPlugin(): Promise<void> {
-        const textContent = this.textarea.value;
-        let canvasContent = "";
-        if (this.canvas && this.ctx) {
-            canvasContent = this.canvas.toDataURL("image/png");
-        }
-        await this.plugin.saveScratchpadContent(textContent, canvasContent);
-    }
-
-    private async loadContentFromPlugin() {
-        const data = await this.plugin.loadScratchpadContent();
-        if (data) {
-            this.textarea.value = data.text;
-            this.textHistory = [data.text];
-            this.textIndex = 0;
-
-            if (data.canvas && this.ctx) {
-                const img = new Image();
-                img.onload = () => {
-                    if (!this.ctx) {
-                        return;
-                    }
-
-                    const currentRect = this.canvas.getBoundingClientRect();
-                    const originalCanvasWidth = currentRect.width * window.devicePixelRatio;
-                    const originalCanvasHeight = currentRect.height * window.devicePixelRatio;
-                    const originalDevicePixelRatio = window.devicePixelRatio;
-
-                    this.canvas.width = img.width;
-                    this.canvas.height = img.height;
-                    this.ctx.setTransform(1, 0, 0, 1, 0, 0);
-                    this.ctx.drawImage(img, 0, 0);
-
-                    this.canvasHistory = [this.ctx.getImageData(0, 0, this.canvas.width, this.canvas.height)];
-                    this.canvasIndex = 0;
-
-                    this.canvas.width = originalCanvasWidth;
-                    this.canvas.height = originalCanvasHeight;
-                    this.ctx.scale(originalDevicePixelRatio, originalDevicePixelRatio);
-                    this.resizeCanvas();
-                };
-                img.onerror = () => {
-                    if (this.ctx) {
-                        this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
-                    }
-                    this.canvasHistory = [];
-                    this.canvasIndex = -1;
-                };
-                img.src = data.canvas;
-            } else {
-                if (this.ctx) {
-                    this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
-                }
-                this.canvasHistory = [];
-                this.canvasIndex = -1;
-            }
-        } else {
-            this.textarea.value = "";
-            this.textHistory = [""];
-            this.textIndex = 0;
-            if (this.ctx) {
-                this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
-            }
-            this.canvasHistory = [];
-            this.canvasIndex = -1;
         }
     }
 }

@@ -1,46 +1,98 @@
-# Scratchpad
+# Note Scratchpad
 
-<div align="center">
+**Note Scratchpad** is an Obsidian plugin that gives every note its own scratchpad in the sidebar: a text area for quick jottings and a canvas for freehand drawing. The scratchpad follows the note you are working in, so each daily note (or any other note) has a pad of its own.
 
-![](https://img.shields.io/badge/dynamic/json?query=%24%5B%22scratchpad%22%5D.downloads&url=https%3A%2F%2Fraw.githubusercontent.com%2Fobsidianmd%2Fobsidian-releases%2Fmaster%2Fcommunity-plugin-stats.json&label=Downloads:&logo=obsidian&color=8c79de&logoColor=8c79de)
-![](https://img.shields.io/badge/dynamic/json?query=%24%5B%22download_count%22%5D&url=https://api.github.com/repos/kvh03/obsidian-scratchpad/releases/assets/270665980&label=downloads@latest:&logo=obsidian&color=8c79de&logoColor=8c79de)
+This is a fork of [Scratchpad](https://github.com/kvh03/obsidian-scratchpad) by KVH, which provides a single scratchpad shared by the whole vault. See [Credits](#credits).
 
-</div>
+## What it does
 
-**Scratchpad** is an Obsidian plugin that provides a simple space in the sidebar for quick text notes and freehand drawings - perfect for jotting down ideas while working across multiple notes.
+- **One scratchpad per note.** Move to another note and the sidebar shows that note's pad.
+- **Saves automatically.** Text and drawings are saved about a second after you stop, and whenever you change notes or close Obsidian. There is no Save button.
+- **Stored as ordinary files in your vault.** Each pad is a markdown file (plus a PNG if you draw), so pads sync, appear in search, and remain if the plugin is removed.
+- **Pin.** Hold the scratchpad on one note while you move around the vault.
+- **Stays with its note.** Renaming or moving a note moves its pad; deleting a note sends its pad to the trash (optional).
+- **Keyboard commands** for everything except the drawing itself.
 
-## Features
+## Where scratchpads are stored
 
--  A text input area for quick notes
--  A canvas for freehand drawing with customizable brush color and size
--  Content can be saved to disk
--  Lightweight and distraction-free
+Pads live in a folder you choose (default `Scratchpads`). The note's own folders are mirrored inside it:
+
+| Note | Scratchpad text | Scratchpad drawing |
+|---|---|---|
+| `261218.md` | `Scratchpads/261218 scratchpad.md` | `Scratchpads/261218 scratchpad.png` |
+| `Projects/Plan.md` | `Scratchpads/Projects/Plan scratchpad.md` | `Scratchpads/Projects/Plan scratchpad.png` |
+
+A pad's file is created the first time you write or draw in it, and removed (sent to the trash) when you clear it, so empty pads leave no files behind.
 
 ## Installation
 
-1. In Obsidian, open **Settings → Community Plugins**.
-2. Make sure Safe Mode is turned off to enable plugin installation
-3. Click Browse, then search for **"Scratchpad"** or open directly:  
-    **obsidian://show-plugin?id=scratchpad**
-4. Click Install, then Enable the plugin.
+Note Scratchpad is not in the Obsidian community plugin directory. Install it one of these ways.
+
+### With BRAT
+
+1. Install and enable the **BRAT** community plugin.
+2. Run the command **BRAT: Add a beta plugin for testing**.
+3. Enter `gamesinplay/obsidian-note-scratchpad`.
+4. Enable **Note Scratchpad** in **Settings → Community plugins**.
+
+### Manually
+
+1. Download `main.js`, `manifest.json`, and `styles.css` from the [latest release](https://github.com/gamesinplay/obsidian-note-scratchpad/releases).
+2. Put them in a new folder at `<your vault>/.obsidian/plugins/note-scratchpad/`.
+3. Restart Obsidian and enable **Note Scratchpad** in **Settings → Community plugins**.
+
+Note Scratchpad has its own plugin id, so it can be installed alongside the original Scratchpad.
 
 ## Usage
 
-1. Open the command palette (`Ctrl/Cmd + P`) and search for `Scratchpad`, or click the notebook-pen icon in the left ribbon.
-2. The plugin opens in the sidebar with two tabs: **Text** and **Canvas**.
-3. In the **Text** tab, you can type quick notes. Use the **Copy to Scratchpad** option from the context menu in any Markdown note to append selected text here.
-4. In the **Canvas** tab, you can draw using your mouse or stylus, with tools to adjust color, brush size, and clear the canvas.
-5. Click the **Save** button at the top to save your current text and drawing content to disk.
+Open the scratchpad from the command palette (**Note Scratchpad: Open and focus the scratchpad**) or with the sticky-note icon in the ribbon. The name of the note the pad belongs to is shown at the top, next to the pin.
 
-![](assets/scratchpad-text.png)
-![](assets/scratchpad-canvas.png)
+### Commands
 
-> [!NOTE]
-> - This is a temporary note - your content is stored in memory and will be lost when the app is closed unless you manually save it to disk.
-> - Scratchpad **does not support multiple notes**.
+None of these has a default hotkey. Assign your own in **Settings → Hotkeys** by searching for "Note Scratchpad".
 
-Read the blog at https://bit.ly/4exb8PZ.
+| Command | What it does |
+|---|---|
+| Open and focus the scratchpad | Opens the sidebar pane and puts the cursor in the text area |
+| Switch focus between note and scratchpad | Jumps into the pad, or back to the note you came from |
+| Show text tab / Show drawing tab | Switches tabs |
+| Pin or unpin the scratchpad to the current note | Holds the pad on one note, or lets it follow again |
+| Copy selection to scratchpad | Appends the selected text to the pad (also in the editor's right-click menu) |
+| Clear scratchpad text / Clear scratchpad drawing | Empties that part of the pad |
+| Open the scratchpad's file as a note | Opens the pad's markdown file in the editor |
+
+In the text area and on the canvas, `Ctrl/Cmd + Z` undoes and `Ctrl/Cmd + Shift + Z` or `Ctrl/Cmd + Y` redoes.
+
+### Settings
+
+| Setting | Default | Notes |
+|---|---|---|
+| Scratchpad folder | `Scratchpads` | Changing it does not move existing pads; rename the old folder in your vault to match |
+| Notes that get a scratchpad | Every note | "Daily notes only" uses the folder and date format from the Daily notes core plugin |
+| Open in | Right sidebar | Applies the next time the pane is opened |
+| Remove scratchpad with its note | On | Deleted pads go to the trash, following your "Deleted files" preference |
+
+## Things to know
+
+- With plugins that show several notes in one tab (for example Daily Notes Editor), the pad follows the note that has the cursor.
+- A pinned scratchpad collects **Copy selection to scratchpad** from any note.
+- Drawings are saved at the size of the canvas they were drawn on and are stretched to fit when the sidebar is a different size.
+- If a pad's file changes on another device, the text updates the next time sync delivers it, unless you have unsaved typing in the pad.
+
+## Development
+
+```bash
+npm install
+npm run dev     # rebuilds main.js on every change
+npm run build   # type-checks and makes a production build
+```
+
+Pushing a tag builds the plugin and creates a draft GitHub release with `main.js`, `manifest.json`, and `styles.css`.
+
+## Credits
+
+Note Scratchpad is based on [Scratchpad](https://github.com/kvh03/obsidian-scratchpad) by KVH. The sidebar pane, text area, drawing canvas, and undo history come from that project. The per-note pads, vault storage, automatic saving, pinning, and commands were added in this fork.
 
 ## License
 
-MIT
+MIT. The original copyright notice is kept in [LICENSE](LICENSE), as the license requires.
