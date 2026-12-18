@@ -186,6 +186,7 @@ export class ScratchpadView extends ItemView {
             if (note !== this.target || this.textDirty || text === this.textarea.value) return;
             this.textarea.value = text;
             this.saveTextSnapshot();
+            this.updateTabIndicators();
         });
     }
 
@@ -244,6 +245,7 @@ export class ScratchpadView extends ItemView {
         } else {
             this.resetCanvas();
         }
+        this.updateTabIndicators();
     }
 
     private showEmptyPad(): void {
@@ -258,6 +260,7 @@ export class ScratchpadView extends ItemView {
         this.textDirty = false;
         this.drawingDirty = false;
         this.resetCanvas();
+        this.updateTabIndicators();
     }
 
     private renderHeader(): void {
@@ -269,6 +272,16 @@ export class ScratchpadView extends ItemView {
             "aria-label",
             this.pinned ? "Unpin (follow the open note)" : "Pin to this note"
         );
+    }
+
+    /** Marks each tab that holds something, so content on the hidden tab is not missed. */
+    private updateTabIndicators(): void {
+        const hasText = this.textarea.value.trim() !== "";
+        const hasDrawing = this.hasDrawing();
+        this.textTab.toggleClass("has-content", hasText);
+        this.textTab.setAttribute("aria-label", hasText ? "Text (has content)" : "Text (empty)");
+        this.canvasTab.toggleClass("has-content", hasDrawing);
+        this.canvasTab.setAttribute("aria-label", hasDrawing ? "Drawing (has content)" : "Drawing (empty)");
     }
 
     private makeKeyboardClickable(el: HTMLElement, action: () => void): void {
@@ -331,6 +344,7 @@ export class ScratchpadView extends ItemView {
     }
 
     private markTextDirty(): void {
+        this.updateTabIndicators();
         if (!this.target) return;
         this.textDirty = true;
         this.debouncedSave();
@@ -470,6 +484,7 @@ export class ScratchpadView extends ItemView {
     }
 
     private markDrawingDirty(): void {
+        this.updateTabIndicators();
         if (!this.target) return;
         this.drawingDirty = true;
         this.debouncedSave();
@@ -511,6 +526,7 @@ export class ScratchpadView extends ItemView {
             this.canvasIndex = 0;
             this.baselineHasDrawing = true;
             this.resizeCanvas();
+            this.updateTabIndicators();
         };
         img.onerror = () => URL.revokeObjectURL(url);
         img.src = url;

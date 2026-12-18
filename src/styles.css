@@ -129,3 +129,15 @@
 	display: flex;
 	color: var(--text-muted);
 }
+
+/* A dot on a tab that holds something, so content on the hidden tab is not missed */
+.note-scratchpad-tab.has-content::after {
+	content: "";
+	display: inline-block;
+	width: 7px;
+	height: 7px;
+	margin-left: 6px;
+	border-radius: 50%;
+	background-color: var(--interactive-accent);
+	vertical-align: middle;
+}
