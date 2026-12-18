@@ -1,5 +1,6 @@
 import { ItemView, Scope, TFile, WorkspaceLeaf, debounce, setIcon } from "obsidian";
 import type NoteScratchpadPlugin from "./main";
+import { ICON } from "./icon";
 
 export const VIEW_TYPE_NOTE_SCRATCHPAD = "note-scratchpad-view";
 
@@ -21,6 +22,7 @@ export class ScratchpadView extends ItemView {
 
     /** The note whose scratchpad is showing, or null when there is none. */
     private target: TFile | null = null;
+    private activeTab: "text" | "canvas" = "canvas";
     private pinned = false;
     private textDirty = false;
     private drawingDirty = false;
@@ -48,8 +50,8 @@ export class ScratchpadView extends ItemView {
         super(leaf);
         this.canvas = createEl("canvas");
         this.plugin = plugin;
-        this.brushColor = this.getBrushColorFromCSS();
-        this.brushSize = this.getBrushSizeFromCSS();
+        this.brushColor = plugin.settings.brushColor ?? this.getBrushColorFromCSS();
+        this.brushSize = plugin.settings.brushSize ?? this.getBrushSizeFromCSS();
 
         this.debouncedTextSnapshot = debounce(() => this.saveTextSnapshot(), 600, true);
         this.debouncedSave = debounce(() => void this.flush(), SAVE_DELAY_MS, true);
@@ -64,7 +66,7 @@ export class ScratchpadView extends ItemView {
     }
 
     getIcon(): string {
-        return "sticky-note";
+        return ICON;
     }
 
     async onOpen(): Promise<void> {
@@ -79,19 +81,19 @@ export class ScratchpadView extends ItemView {
 
         // Tabs
         const tabContainer = this.contentEl.createDiv({ cls: "note-scratchpad-tabs" });
-        this.textTab = tabContainer.createDiv({ cls: "note-scratchpad-tab active", text: "Text" });
-        this.canvasTab = tabContainer.createDiv({ cls: "note-scratchpad-tab", text: "Drawing" });
-        this.makeKeyboardClickable(this.textTab, () => this.showTab("text"));
+        this.canvasTab = tabContainer.createDiv({ cls: "note-scratchpad-tab active", text: "Drawing" });
+        this.textTab = tabContainer.createDiv({ cls: "note-scratchpad-tab", text: "Text" });
         this.makeKeyboardClickable(this.canvasTab, () => this.showTab("canvas"));
+        this.makeKeyboardClickable(this.textTab, () => this.showTab("text"));
 
         // Containers
-        this.textContainer = this.contentEl.createDiv({ cls: "note-scratchpad-view-area active" });
-        this.canvasContainer = this.contentEl.createDiv({ cls: "note-scratchpad-view-area" });
+        this.canvasContainer = this.contentEl.createDiv({ cls: "note-scratchpad-view-area active" });
+        this.textContainer = this.contentEl.createDiv({ cls: "note-scratchpad-view-area" });
 
-        this.setupTextarea(this.textContainer);
-        this.setupTextControls(this.textContainer);
         this.setupCanvas(this.canvasContainer);
         this.setupCanvasControls(this.canvasContainer);
+        this.setupTextarea(this.textContainer);
+        this.setupTextControls(this.textContainer);
         this.registerDrawingEvents();
 
         this.scope = new Scope(this.app.scope);
@@ -284,6 +286,7 @@ export class ScratchpadView extends ItemView {
     // ----- Tabs and focus -----
 
     showTab(tab: "text" | "canvas"): void {
+        this.activeTab = tab;
         this.textTab.toggleClass("active", tab === "text");
         this.canvasTab.toggleClass("active", tab === "canvas");
         this.textContainer.toggleClass("active", tab === "text");
@@ -297,6 +300,15 @@ export class ScratchpadView extends ItemView {
     focusText(): void {
         this.showTab("text");
         this.textarea.focus();
+    }
+
+    /** Puts the keyboard focus in whichever tab is showing. */
+    focusCurrentTab(): void {
+        if (this.activeTab === "text") {
+            this.textarea.focus();
+        } else {
+            this.canvas.focus();
+        }
     }
 
     // ----- Text -----
@@ -389,27 +401,61 @@ export class ScratchpadView extends ItemView {
         this.canvas.tabIndex = 0;
         this.ctx = this.canvas.getContext("2d", { willReadFrequently: true });
         container.appendChild(this.canvas);
+        this.applyCanvasBackground();
+    }
+
+    /** Colors the drawing surface. The background is not part of the saved drawing. */
+    private applyCanvasBackground(): void {
+        const color = this.plugin.settings.canvasBackground;
+        this.canvas.style.setProperty("--note-scratchpad-canvas-background", color);
+        // A dark pen cursor on light backgrounds, a light one on dark backgrounds.
+        this.canvas.toggleClass("is-light", isLightColor(color));
     }
 
     private setupCanvasControls(container: HTMLElement) {
         const controls = container.createDiv({ cls: "note-scratchpad-controls" });
 
-        const colorInput = controls.createEl("input", {
+        const penGroup = controls.createDiv({ cls: "note-scratchpad-control-group" });
+        setIcon(penGroup.createSpan({ cls: "note-scratchpad-control-icon" }), "pen");
+        const colorInput = penGroup.createEl("input", {
             type: "color",
             value: this.brushColor,
-            attr: { "aria-label": "Brush color" },
+            attr: { "aria-label": "Pen color" },
         });
         this.registerDomEvent(colorInput, "input", () => {
             this.brushColor = colorInput.value;
         });
+        this.registerDomEvent(colorInput, "change", () => {
+            this.plugin.settings.brushColor = colorInput.value;
+            void this.plugin.saveSettings();
+        });
 
-        const sizeSlider = controls.createEl("input", {
+        const sizeSlider = penGroup.createEl("input", {
             type: "range",
             value: this.brushSize.toString(),
-            attr: { min: "1", max: "20", "aria-label": "Brush size" },
+            attr: { min: "1", max: "20", "aria-label": "Pen size" },
         });
         this.registerDomEvent(sizeSlider, "input", () => {
             this.brushSize = parseInt(sizeSlider.value, 10);
+        });
+        this.registerDomEvent(sizeSlider, "change", () => {
+            this.plugin.settings.brushSize = this.brushSize;
+            void this.plugin.saveSettings();
+        });
+
+        const backgroundGroup = controls.createDiv({ cls: "note-scratchpad-control-group" });
+        setIcon(backgroundGroup.createSpan({ cls: "note-scratchpad-control-icon" }), "paint-bucket");
+        const backgroundInput = backgroundGroup.createEl("input", {
+            type: "color",
+            value: this.plugin.settings.canvasBackground,
+            attr: { "aria-label": "Background color" },
+        });
+        this.registerDomEvent(backgroundInput, "input", () => {
+            this.plugin.settings.canvasBackground = backgroundInput.value;
+            this.applyCanvasBackground();
+        });
+        this.registerDomEvent(backgroundInput, "change", () => {
+            void this.plugin.saveSettings();
         });
 
         const clearButton = controls.createEl("button", { attr: { "aria-label": "Clear drawing" } });
@@ -640,4 +686,12 @@ export class ScratchpadView extends ItemView {
             this.redoCanvas();
         }
     }
+}
+
+/** True when a "#rrggbb" color is light enough to need dark marks on top of it. */
+function isLightColor(hex: string): boolean {
+    const match = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex.trim());
+    if (!match) return false;
+    const [r, g, b] = match.slice(1).map((part) => parseInt(part, 16));
+    return (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.6;
 }

@@ -1,6 +1,6 @@
 # Note Scratchpad
 
-**Note Scratchpad** is an Obsidian plugin that gives every note its own scratchpad in the sidebar: a text area for quick jottings and a canvas for freehand drawing. The scratchpad follows the note you are working in, so each daily note (or any other note) has a pad of its own.
+**Note Scratchpad** is an Obsidian plugin that gives every note its own scratchpad in the sidebar: a canvas for freehand drawing and a text area for quick jottings. The scratchpad follows the note you are working in, so each daily note (or any other note) has a pad of its own.
 
 This is a fork of [Scratchpad](https://github.com/kvh03/obsidian-scratchpad) by KVH, which provides a single scratchpad shared by the whole vault. See [Credits](#credits).
 
@@ -45,7 +45,9 @@ Note Scratchpad has its own plugin id, so it can be installed alongside the orig
 
 ## Usage
 
-Open the scratchpad from the command palette (**Note Scratchpad: Open and focus the scratchpad**) or with the sticky-note icon in the ribbon. The name of the note the pad belongs to is shown at the top, next to the pin.
+Open the scratchpad from the command palette (**Note Scratchpad: Open and focus the scratchpad**) or with the Note Scratchpad icon (a page with a pen squiggle) in the ribbon. The name of the note the pad belongs to is shown at the top, next to the pin.
+
+The pane has two tabs, **Drawing** and **Text**, and opens on Drawing. Under the canvas you can set the pen color, pen size, and background color; all three are remembered.
 
 ### Commands
 
@@ -53,9 +55,9 @@ None of these has a default hotkey. Assign your own in **Settings → Hotkeys** 
 
 | Command | What it does |
 |---|---|
-| Open and focus the scratchpad | Opens the sidebar pane and puts the cursor in the text area |
+| Open and focus the scratchpad | Opens the sidebar pane and puts the focus in the tab that is showing |
 | Switch focus between note and scratchpad | Jumps into the pad, or back to the note you came from |
-| Show text tab / Show drawing tab | Switches tabs |
+| Show drawing tab / Show text tab | Switches tabs |
 | Pin or unpin the scratchpad to the current note | Holds the pad on one note, or lets it follow again |
 | Copy selection to scratchpad | Appends the selected text to the pad (also in the editor's right-click menu) |
 | Clear scratchpad text / Clear scratchpad drawing | Empties that part of the pad |
@@ -76,6 +78,7 @@ In the text area and on the canvas, `Ctrl/Cmd + Z` undoes and `Ctrl/Cmd + Shift 
 
 - With plugins that show several notes in one tab (for example Daily Notes Editor), the pad follows the note that has the cursor.
 - A pinned scratchpad collects **Copy selection to scratchpad** from any note.
+- The background color belongs to the pane, not to the drawing: the saved PNG holds only your pen strokes on a transparent background, and changing the color changes it for every note.
 - Drawings are saved at the size of the canvas they were drawn on and are stretched to fit when the sidebar is a different size.
 - If a pad's file changes on another device, the text updates the next time sync delivers it, unless you have unsaved typing in the pad.
 

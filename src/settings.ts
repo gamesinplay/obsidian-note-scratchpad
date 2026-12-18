@@ -11,6 +11,11 @@ export interface NoteScratchpadSettings {
     side: "left" | "right";
     /** Send a note's scratchpad to the trash when the note is deleted. */
     removeWithNote: boolean;
+    /** Pen color and size chosen in the drawing tab; null uses the theme default. */
+    brushColor: string | null;
+    brushSize: number | null;
+    /** Background color of the drawing surface. */
+    canvasBackground: string;
 }
 
 export const DEFAULT_SETTINGS: NoteScratchpadSettings = {
@@ -18,6 +23,9 @@ export const DEFAULT_SETTINGS: NoteScratchpadSettings = {
     scope: "all",
     side: "right",
     removeWithNote: true,
+    brushColor: null,
+    brushSize: null,
+    canvasBackground: "#1b1b1b",
 };
 
 export class NoteScratchpadSettingTab extends PluginSettingTab {

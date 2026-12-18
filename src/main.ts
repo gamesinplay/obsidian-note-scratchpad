@@ -1,10 +1,9 @@
-import { Notice, Plugin, TAbstractFile, TFile, debounce, moment } from "obsidian";
+import { Notice, Plugin, TAbstractFile, TFile, addIcon, debounce, moment } from "obsidian";
 import { ScratchpadView, VIEW_TYPE_NOTE_SCRATCHPAD } from "./scratchpadview";
 import { DEFAULT_SETTINGS, NoteScratchpadSettings, NoteScratchpadSettingTab } from "./settings";
 import { PadStore } from "./store";
 import { matchesDailyFormat } from "./paths";
-
-const ICON = "sticky-note";
+import { ICON, ICON_SVG } from "./icon";
 
 export default class NoteScratchpadPlugin extends Plugin {
     settings: NoteScratchpadSettings = { ...DEFAULT_SETTINGS };
@@ -15,6 +14,7 @@ export default class NoteScratchpadPlugin extends Plugin {
 
     async onload() {
         await this.loadSettings();
+        addIcon(ICON, ICON_SVG);
         this.store = new PadStore(this.app, () => this.settings.folder);
 
         this.registerView(VIEW_TYPE_NOTE_SCRATCHPAD, (leaf) => new ScratchpadView(leaf, this));
@@ -54,7 +54,7 @@ export default class NoteScratchpadPlugin extends Plugin {
             name: "Open and focus the scratchpad",
             callback: async () => {
                 const view = await this.activateView();
-                view?.focusText();
+                view?.focusCurrentTab();
             },
         });
 
@@ -330,7 +330,7 @@ export default class NoteScratchpadPlugin extends Plugin {
             return;
         }
         const view = await this.activateView();
-        view?.focusText();
+        view?.focusCurrentTab();
     }
 
     // ----- Settings -----
