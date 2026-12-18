@@ -31,5 +31,5 @@ jobs:
 
           gh release create "$tag" \
             --title="$tag" \
-            --draft \
+            --notes="Note Scratchpad $tag. See the README for what it does and how to install it." \
             main.js manifest.json styles.css
