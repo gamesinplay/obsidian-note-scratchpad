@@ -37,6 +37,7 @@ export class ScratchpadView extends ItemView {
     private backgroundColor: string;
     private penColorInput!: HTMLInputElement;
     private backgroundColorInput!: HTMLInputElement;
+    private penSizeInput!: HTMLInputElement;
     private brushSize: number;
 
     private canvasHistory: ImageData[] = [];
@@ -425,25 +426,28 @@ export class ScratchpadView extends ItemView {
     }
 
     /**
-     * Shows the pen and background colors that belong to the note on screen. A note
-     * keeps the colors it was last drawn or set with; a note without any uses the
-     * colors chosen most recently.
+     * Shows the pen color, pen size, and background color that belong to the note on
+     * screen. A note keeps what it was last drawn or set with; a note without any uses
+     * the values chosen most recently.
      */
     private applyNoteColors(): void {
         const saved = this.target ? this.plugin.getNoteColors(this.target.path) : undefined;
         this.brushColor = saved?.pen ?? this.plugin.settings.brushColor ?? this.getBrushColorFromCSS();
         this.backgroundColor = saved?.background ?? this.plugin.settings.canvasBackground;
+        this.brushSize = saved?.size ?? this.plugin.settings.brushSize ?? this.getBrushSizeFromCSS();
+        this.penSizeInput.value = this.brushSize.toString();
         this.penColorInput.value = this.brushColor;
         this.backgroundColorInput.value = this.backgroundColor;
         this.applyCanvasBackground();
     }
 
-    /** Records the colors on screen as this note's own. */
+    /** Records the pen and background on screen as this note's own. */
     private rememberNoteColors(): void {
         if (!this.target) return;
         this.plugin.setNoteColors(this.target.path, {
             pen: this.brushColor,
             background: this.backgroundColor,
+            size: this.brushSize,
         });
     }
 
@@ -474,16 +478,17 @@ export class ScratchpadView extends ItemView {
             void this.plugin.saveSettings();
         });
 
-        const sizeSlider = penGroup.createEl("input", {
+        const sizeSlider = (this.penSizeInput = penGroup.createEl("input", {
             type: "range",
             value: this.brushSize.toString(),
             attr: { min: "1", max: "20", "aria-label": "Pen size" },
-        });
+        }));
         this.registerDomEvent(sizeSlider, "input", () => {
             this.brushSize = parseInt(sizeSlider.value, 10);
         });
         this.registerDomEvent(sizeSlider, "change", () => {
             this.plugin.settings.brushSize = this.brushSize;
+            this.rememberNoteColors();
             void this.plugin.saveSettings();
         });
 
@@ -623,7 +628,7 @@ export class ScratchpadView extends ItemView {
         this.drawing = false;
         this.saveCanvasSnapshot();
         this.markDrawingDirty();
-        // A drawing keeps the colors it was made with, even if they were never changed here.
+        // A drawing keeps the pen and background it was made with, even if never changed here.
         this.rememberNoteColors();
     };
 

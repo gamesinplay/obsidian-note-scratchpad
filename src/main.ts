@@ -374,7 +374,14 @@ export default class NoteScratchpadPlugin extends Plugin {
     /** Stores a note's colors; writes the settings file only when they changed. */
     setNoteColors(notePath: string, colors: NoteColors): void {
         const current = this.settings.noteColors[notePath];
-        if (current && current.pen === colors.pen && current.background === colors.background) return;
+        if (
+            current &&
+            current.pen === colors.pen &&
+            current.background === colors.background &&
+            current.size === colors.size
+        ) {
+            return;
+        }
         this.settings.noteColors[notePath] = colors;
         void this.saveSettings();
     }

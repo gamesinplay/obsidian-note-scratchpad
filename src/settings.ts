@@ -16,13 +16,15 @@ export interface NoteScratchpadSettings {
     brushSize: number | null;
     /** Background color of the drawing surface. */
     canvasBackground: string;
-    /** Pen and background colors kept per note, keyed by the note's path. */
+    /** Pen color, pen size, and background color kept per note, keyed by the note's path. */
     noteColors: Record<string, NoteColors>;
 }
 
 export interface NoteColors {
     pen: string;
     background: string;
+    /** Pen size; absent in entries saved before sizes were kept per note. */
+    size?: number;
 }
 
 export const DEFAULT_SETTINGS: NoteScratchpadSettings = {
