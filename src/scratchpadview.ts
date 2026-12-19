@@ -108,6 +108,7 @@ export class ScratchpadView extends ItemView {
 
         this.showEmptyPad();
         this.renderHeader();
+        this.showStartTab();
 
         // Pick up the note that is open once the workspace has finished loading.
         this.app.workspace.onLayoutReady(() => this.plugin.syncView(this));
@@ -143,6 +144,7 @@ export class ScratchpadView extends ItemView {
             if (note === this.target) return;
             await this.saveNow();
             this.target = note;
+            if (note) this.showStartTab();
             await this.loadTarget();
         });
     }
@@ -305,7 +307,8 @@ export class ScratchpadView extends ItemView {
 
     // ----- Tabs and focus -----
 
-    showTab(tab: "text" | "canvas"): void {
+    /** Shows a tab. `focus` moves the keyboard focus onto the canvas when it is shown. */
+    showTab(tab: "text" | "canvas", focus = true): void {
         this.activeTab = tab;
         this.textTab.toggleClass("active", tab === "text");
         this.canvasTab.toggleClass("active", tab === "canvas");
@@ -313,8 +316,13 @@ export class ScratchpadView extends ItemView {
         this.canvasContainer.toggleClass("active", tab === "canvas");
         if (tab === "canvas") {
             this.resizeCanvas();
-            this.canvas.focus();
+            if (focus) this.canvas.focus();
         }
+    }
+
+    /** Shows the tab chosen in settings, without taking the focus away from the note. */
+    private showStartTab(): void {
+        this.showTab(this.plugin.settings.startTab === "text" ? "text" : "canvas", false);
     }
 
     focusText(): void {

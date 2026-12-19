@@ -47,7 +47,7 @@ Note Scratchpad has its own plugin id, so it can be installed alongside the orig
 
 Open the scratchpad from the command palette (**Note Scratchpad: Open and focus the scratchpad**) or with the Note Scratchpad icon (a page with a pen squiggle) in the ribbon. The name of the note the pad belongs to is shown at the top, next to the pin.
 
-The pane has two tabs, **Drawing** and **Text**, and opens on Drawing. A dot appears on a tab when it holds something, so you can see that a note has text even while the drawing is showing. Under the canvas you can set the pen color, pen size, and background color. All three stay with each note: a note keeps what it was last drawn or set with, and a note that has none starts with the values you chose most recently.
+The pane has two tabs, **Drawing** and **Text**. It opens on Drawing unless you choose Text in the settings. A dot appears on a tab when it holds something, so you can see that a note has text even while the drawing is showing. Under the canvas you can set the pen color, pen size, and background color. All three stay with each note: a note keeps what it was last drawn or set with, and a note that has none starts with the values you chose most recently.
 
 ### Commands
 
@@ -71,6 +71,7 @@ In the text area and on the canvas, `Ctrl/Cmd + Z` undoes and `Ctrl/Cmd + Shift 
 |---|---|---|
 | Scratchpad folder | `Scratchpads` | Changing it does not move existing pads; rename the old folder in your vault to match |
 | Notes that get a scratchpad | Every note | "Daily notes only" uses the folder and date format from the Daily notes core plugin |
+| Tab shown first | Drawing | The tab on top when the pane opens and each time it changes to another note |
 | Open in | Right sidebar | Applies the next time the pane is opened |
 | Remove scratchpad with its note | On | Deleted pads go to the trash, following your "Deleted files" preference |
 

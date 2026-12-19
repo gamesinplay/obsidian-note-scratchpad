@@ -7,6 +7,8 @@ export interface NoteScratchpadSettings {
     folder: string;
     /** Which notes get a scratchpad. */
     scope: "all" | "daily";
+    /** Tab shown when the scratchpad opens and each time it changes to another note. */
+    startTab: "canvas" | "text";
     /** Sidebar the scratchpad opens in. */
     side: "left" | "right";
     /** Send a note's scratchpad to the trash when the note is deleted. */
@@ -30,6 +32,7 @@ export interface NoteColors {
 export const DEFAULT_SETTINGS: NoteScratchpadSettings = {
     folder: DEFAULT_FOLDER,
     scope: "all",
+    startTab: "canvas",
     side: "right",
     removeWithNote: true,
     brushColor: null,
@@ -44,6 +47,9 @@ const FOLDER_DESC =
     "existing scratchpads; rename the old folder in your vault to match.";
 const SCOPE_DESC =
     "Daily notes are recognised by the folder and date format set in the Daily notes core plugin.";
+const START_TAB_DESC =
+    "Tab on top when the scratchpad opens and each time it changes to another note. " +
+    "You can still switch tabs at any time.";
 const SIDE_DESC = "Sidebar used when the scratchpad is first opened.";
 const REMOVE_DESC =
     "When a note is deleted, send its scratchpad to the trash too. " +
@@ -75,6 +81,15 @@ export class NoteScratchpadSettingTab extends PluginSettingTab {
                 },
             },
             {
+                name: "Tab shown first",
+                desc: START_TAB_DESC,
+                control: {
+                    type: "dropdown",
+                    key: "startTab",
+                    options: { canvas: "Drawing", text: "Text" },
+                },
+            },
+            {
                 name: "Open in",
                 desc: SIDE_DESC,
                 control: {
@@ -100,6 +115,8 @@ export class NoteScratchpadSettingTab extends PluginSettingTab {
                 return settings.scope;
             case "side":
                 return settings.side;
+            case "startTab":
+                return settings.startTab;
             case "removeWithNote":
                 return settings.removeWithNote;
             default:
@@ -120,6 +137,9 @@ export class NoteScratchpadSettingTab extends PluginSettingTab {
                 return;
             case "side":
                 settings.side = value === "left" ? "left" : "right";
+                break;
+            case "startTab":
+                settings.startTab = value === "text" ? "text" : "canvas";
                 break;
             case "removeWithNote":
                 settings.removeWithNote = value === true;
@@ -157,6 +177,20 @@ export class NoteScratchpadSettingTab extends PluginSettingTab {
                         this.plugin.settings.scope = value === "daily" ? "daily" : "all";
                         await this.plugin.saveSettings();
                         this.plugin.syncViews();
+                    })
+            );
+
+        new Setting(containerEl)
+            .setName("Tab shown first")
+            .setDesc(START_TAB_DESC)
+            .addDropdown((dropdown) =>
+                dropdown
+                    .addOption("canvas", "Drawing")
+                    .addOption("text", "Text")
+                    .setValue(this.plugin.settings.startTab)
+                    .onChange(async (value) => {
+                        this.plugin.settings.startTab = value === "text" ? "text" : "canvas";
+                        await this.plugin.saveSettings();
                     })
             );
 
