@@ -1,6 +1,7 @@
 import { ItemView, Scope, TFile, WorkspaceLeaf, debounce, setIcon } from "obsidian";
 import type NoteScratchpadPlugin from "./main";
 import { ICON } from "./icon";
+import { embedLayer, extractLayer } from "./pnglayer";
 
 export const VIEW_TYPE_NOTE_SCRATCHPAD = "note-scratchpad-view";
 
@@ -515,6 +516,8 @@ export class ScratchpadView extends ItemView {
             this.plugin.settings.canvasBackground = backgroundInput.value;
             this.rememberNoteColors();
             void this.plugin.saveSettings();
+            // The saved picture includes the background, so save it again in the new color.
+            if (this.hasDrawing()) this.markDrawingDirty();
         });
 
         const clearButton = controls.createEl("button", { attr: { "aria-label": "Clear drawing" } });
@@ -556,7 +559,11 @@ export class ScratchpadView extends ItemView {
     /** Puts a saved PNG on the canvas as the first undo step. */
     private showDrawing(data: ArrayBuffer, token: number): void {
         this.resetCanvas();
-        const url = URL.createObjectURL(new Blob([data], { type: "image/png" }));
+        // Load the strokes stored inside the file. A file without them (saved by an
+        // earlier version, or edited elsewhere) is used as it is.
+        const strokes = extractLayer(new Uint8Array(data));
+        const source = strokes ? toArrayBuffer(strokes) : data;
+        const url = URL.createObjectURL(new Blob([source], { type: "image/png" }));
         const img = new Image();
         img.onload = () => {
             URL.revokeObjectURL(url);
@@ -577,20 +584,29 @@ export class ScratchpadView extends ItemView {
         img.src = url;
     }
 
-    private canvasToPng(): Promise<ArrayBuffer | null> {
-        return new Promise((resolve) => {
-            if (this.canvas.width === 0 || this.canvas.height === 0) {
-                resolve(null);
-                return;
-            }
-            this.canvas.toBlob((blob) => {
-                if (!blob) {
-                    resolve(null);
-                    return;
-                }
-                blob.arrayBuffer().then(resolve, () => resolve(null));
-            }, "image/png");
-        });
+    /**
+     * The drawing as a PNG file: the strokes on this note's background color, so the file
+     * looks the same wherever it is opened, with the strokes alone stored inside it for
+     * the scratchpad to load again.
+     */
+    private async canvasToPng(): Promise<ArrayBuffer | null> {
+        if (this.canvas.width === 0 || this.canvas.height === 0) return null;
+
+        const strokes = await canvasToBytes(this.canvas);
+        if (!strokes) return null;
+
+        const flat = createEl("canvas");
+        flat.width = this.canvas.width;
+        flat.height = this.canvas.height;
+        const flatCtx = flat.getContext("2d");
+        if (!flatCtx) return toArrayBuffer(strokes);
+        flatCtx.fillStyle = this.backgroundColor;
+        flatCtx.fillRect(0, 0, flat.width, flat.height);
+        flatCtx.drawImage(this.canvas, 0, 0);
+
+        const picture = await canvasToBytes(flat);
+        if (!picture) return toArrayBuffer(strokes);
+        return toArrayBuffer(embedLayer(picture, strokes));
     }
 
     private registerDrawingEvents() {
@@ -757,4 +773,27 @@ function isLightColor(hex: string): boolean {
     if (!match) return false;
     const [r, g, b] = match.slice(1).map((part) => parseInt(part, 16));
     return (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.6;
+}
+
+
+function canvasToBytes(canvas: HTMLCanvasElement): Promise<Uint8Array | null> {
+    return new Promise((resolve) => {
+        canvas.toBlob((blob) => {
+            if (!blob) {
+                resolve(null);
+                return;
+            }
+            blob.arrayBuffer().then(
+                (buffer) => resolve(new Uint8Array(buffer)),
+                () => resolve(null)
+            );
+        }, "image/png");
+    });
+}
+
+/** The bytes as a buffer of their own, whatever larger buffer they came from. */
+function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
+    const copy = new Uint8Array(bytes.length);
+    copy.set(bytes);
+    return copy.buffer;
 }

@@ -79,7 +79,8 @@ In the text area and on the canvas, `Ctrl/Cmd + Z` undoes and `Ctrl/Cmd + Shift 
 
 - With plugins that show several notes in one tab (for example Daily Notes Editor), the pad follows the note that has the cursor.
 - A pinned scratchpad collects **Copy selection to scratchpad** from any note.
-- Each note's pen color, pen size, and background color are kept in the plugin's own settings file, not in the vault files, so they reach your other devices only if you sync plugin settings. The saved PNG holds only your pen strokes on a transparent background.
+- A drawing's PNG shows the pen strokes on that note's background color, so it looks the same when you open the file or embed it in a note. The strokes alone are also stored inside the same file, which is how the background can still be changed later. If the PNG is edited in another program, that hidden copy may be lost and the background becomes a fixed part of the drawing.
+- Each note's pen color, pen size, and background color are kept in the plugin's own settings file, not in the vault files, so they reach your other devices only if you sync plugin settings.
 - Drawings are saved at the size of the canvas they were drawn on and are stretched to fit when the sidebar is a different size.
 - If a pad's file changes on another device, the text updates the next time sync delivers it, unless you have unsaved typing in the pad.
 
