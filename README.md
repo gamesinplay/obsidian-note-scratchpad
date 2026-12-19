@@ -47,7 +47,7 @@ Note Scratchpad has its own plugin id, so it can be installed alongside the orig
 
 Open the scratchpad from the command palette (**Note Scratchpad: Open and focus the scratchpad**) or with the Note Scratchpad icon (a page with a pen squiggle) in the ribbon. The name of the note the pad belongs to is shown at the top, next to the pin.
 
-The pane has two tabs, **Drawing** and **Text**, and opens on Drawing. A dot appears on a tab when it holds something, so you can see that a note has text even while the drawing is showing. Under the canvas you can set the pen color, pen size, and background color; all three are remembered.
+The pane has two tabs, **Drawing** and **Text**, and opens on Drawing. A dot appears on a tab when it holds something, so you can see that a note has text even while the drawing is showing. Under the canvas you can set the pen color, pen size, and background color. Pen and background colors stay with each note: a note keeps the colors it was last drawn or set with, and a note that has none starts with the colors you chose most recently. Pen size is shared by all notes.
 
 ### Commands
 
@@ -78,7 +78,7 @@ In the text area and on the canvas, `Ctrl/Cmd + Z` undoes and `Ctrl/Cmd + Shift 
 
 - With plugins that show several notes in one tab (for example Daily Notes Editor), the pad follows the note that has the cursor.
 - A pinned scratchpad collects **Copy selection to scratchpad** from any note.
-- The background color belongs to the pane, not to the drawing: the saved PNG holds only your pen strokes on a transparent background, and changing the color changes it for every note.
+- Each note's pen and background colors are kept in the plugin's own settings file, not in the vault files, so they reach your other devices only if you sync plugin settings. The saved PNG holds only your pen strokes on a transparent background.
 - Drawings are saved at the size of the canvas they were drawn on and are stretched to fit when the sidebar is a different size.
 - If a pad's file changes on another device, the text updates the next time sync delivers it, unless you have unsaved typing in the pad.
 

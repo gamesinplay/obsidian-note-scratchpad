@@ -34,6 +34,9 @@ export class ScratchpadView extends ItemView {
     private lastX = 0;
     private lastY = 0;
     private brushColor: string;
+    private backgroundColor: string;
+    private penColorInput!: HTMLInputElement;
+    private backgroundColorInput!: HTMLInputElement;
     private brushSize: number;
 
     private canvasHistory: ImageData[] = [];
@@ -51,6 +54,7 @@ export class ScratchpadView extends ItemView {
         this.canvas = createEl("canvas");
         this.plugin = plugin;
         this.brushColor = plugin.settings.brushColor ?? this.getBrushColorFromCSS();
+        this.backgroundColor = plugin.settings.canvasBackground;
         this.brushSize = plugin.settings.brushSize ?? this.getBrushSizeFromCSS();
 
         this.debouncedTextSnapshot = debounce(() => this.saveTextSnapshot(), 600, true);
@@ -223,6 +227,7 @@ export class ScratchpadView extends ItemView {
         const token = ++this.loadToken;
         const note = this.target;
         this.renderHeader();
+        this.applyNoteColors();
         if (!note) {
             this.showEmptyPad();
             return;
@@ -260,6 +265,7 @@ export class ScratchpadView extends ItemView {
         this.textDirty = false;
         this.drawingDirty = false;
         this.resetCanvas();
+        this.applyNoteColors();
         this.updateTabIndicators();
     }
 
@@ -418,9 +424,32 @@ export class ScratchpadView extends ItemView {
         this.applyCanvasBackground();
     }
 
+    /**
+     * Shows the pen and background colors that belong to the note on screen. A note
+     * keeps the colors it was last drawn or set with; a note without any uses the
+     * colors chosen most recently.
+     */
+    private applyNoteColors(): void {
+        const saved = this.target ? this.plugin.getNoteColors(this.target.path) : undefined;
+        this.brushColor = saved?.pen ?? this.plugin.settings.brushColor ?? this.getBrushColorFromCSS();
+        this.backgroundColor = saved?.background ?? this.plugin.settings.canvasBackground;
+        this.penColorInput.value = this.brushColor;
+        this.backgroundColorInput.value = this.backgroundColor;
+        this.applyCanvasBackground();
+    }
+
+    /** Records the colors on screen as this note's own. */
+    private rememberNoteColors(): void {
+        if (!this.target) return;
+        this.plugin.setNoteColors(this.target.path, {
+            pen: this.brushColor,
+            background: this.backgroundColor,
+        });
+    }
+
     /** Colors the drawing surface. The background is not part of the saved drawing. */
     private applyCanvasBackground(): void {
-        const color = this.plugin.settings.canvasBackground;
+        const color = this.backgroundColor;
         this.canvas.style.setProperty("--note-scratchpad-canvas-background", color);
         // A dark pen cursor on light backgrounds, a light one on dark backgrounds.
         this.canvas.toggleClass("is-light", isLightColor(color));
@@ -431,16 +460,17 @@ export class ScratchpadView extends ItemView {
 
         const penGroup = controls.createDiv({ cls: "note-scratchpad-control-group" });
         setIcon(penGroup.createSpan({ cls: "note-scratchpad-control-icon" }), "pen");
-        const colorInput = penGroup.createEl("input", {
+        const colorInput = (this.penColorInput = penGroup.createEl("input", {
             type: "color",
             value: this.brushColor,
             attr: { "aria-label": "Pen color" },
-        });
+        }));
         this.registerDomEvent(colorInput, "input", () => {
             this.brushColor = colorInput.value;
         });
         this.registerDomEvent(colorInput, "change", () => {
             this.plugin.settings.brushColor = colorInput.value;
+            this.rememberNoteColors();
             void this.plugin.saveSettings();
         });
 
@@ -459,16 +489,18 @@ export class ScratchpadView extends ItemView {
 
         const backgroundGroup = controls.createDiv({ cls: "note-scratchpad-control-group" });
         setIcon(backgroundGroup.createSpan({ cls: "note-scratchpad-control-icon" }), "paint-bucket");
-        const backgroundInput = backgroundGroup.createEl("input", {
+        const backgroundInput = (this.backgroundColorInput = backgroundGroup.createEl("input", {
             type: "color",
-            value: this.plugin.settings.canvasBackground,
+            value: this.backgroundColor,
             attr: { "aria-label": "Background color" },
-        });
+        }));
         this.registerDomEvent(backgroundInput, "input", () => {
-            this.plugin.settings.canvasBackground = backgroundInput.value;
+            this.backgroundColor = backgroundInput.value;
             this.applyCanvasBackground();
         });
         this.registerDomEvent(backgroundInput, "change", () => {
+            this.plugin.settings.canvasBackground = backgroundInput.value;
+            this.rememberNoteColors();
             void this.plugin.saveSettings();
         });
 
@@ -591,6 +623,8 @@ export class ScratchpadView extends ItemView {
         this.drawing = false;
         this.saveCanvasSnapshot();
         this.markDrawingDirty();
+        // A drawing keeps the colors it was made with, even if they were never changed here.
+        this.rememberNoteColors();
     };
 
     private getPointerPosition(e: MouseEvent | TouchEvent) {

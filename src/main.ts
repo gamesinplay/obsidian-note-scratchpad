@@ -1,6 +1,6 @@
 import { Notice, Plugin, TAbstractFile, TFile, addIcon, debounce, moment } from "obsidian";
 import { ScratchpadView, VIEW_TYPE_NOTE_SCRATCHPAD } from "./scratchpadview";
-import { DEFAULT_SETTINGS, NoteScratchpadSettings, NoteScratchpadSettingTab } from "./settings";
+import { DEFAULT_SETTINGS, NoteColors, NoteScratchpadSettings, NoteScratchpadSettingTab } from "./settings";
 import { PadStore } from "./store";
 import { matchesDailyFormat } from "./paths";
 import { ICON, ICON_SVG } from "./icon";
@@ -238,6 +238,7 @@ export default class NoteScratchpadPlugin extends Plugin {
             this.app.vault.on("rename", (file, oldPath) => {
                 if (!this.isNote(file) || this.store.isPadFile(oldPath)) return;
                 void this.enqueue(() => this.store.moveNote(oldPath, file.path));
+                this.moveNoteColors(oldPath, file.path);
                 this.getViews().forEach((view) => view.refreshHeader());
             })
         );
@@ -250,6 +251,7 @@ export default class NoteScratchpadPlugin extends Plugin {
                     .forEach((view) => view.forget());
                 if (this.settings.removeWithNote) {
                     void this.enqueue(() => this.store.removeNote(file.path));
+                    this.forgetNoteColors(file.path);
                 }
                 this.syncViews();
             })
@@ -355,10 +357,40 @@ export default class NoteScratchpadPlugin extends Plugin {
     async loadSettings() {
         const saved = (await this.loadData()) as Partial<NoteScratchpadSettings> | null;
         this.settings = Object.assign({}, DEFAULT_SETTINGS, saved);
+        // Never share the defaults' object, and tolerate a settings file without it.
+        this.settings.noteColors = { ...(saved?.noteColors ?? {}) };
     }
 
     async saveSettings() {
         await this.saveData(this.settings);
+    }
+
+    // ----- Per-note colors -----
+
+    getNoteColors(notePath: string): NoteColors | undefined {
+        return this.settings.noteColors[notePath];
+    }
+
+    /** Stores a note's colors; writes the settings file only when they changed. */
+    setNoteColors(notePath: string, colors: NoteColors): void {
+        const current = this.settings.noteColors[notePath];
+        if (current && current.pen === colors.pen && current.background === colors.background) return;
+        this.settings.noteColors[notePath] = colors;
+        void this.saveSettings();
+    }
+
+    private moveNoteColors(oldPath: string, newPath: string): void {
+        const colors = this.settings.noteColors[oldPath];
+        if (!colors) return;
+        delete this.settings.noteColors[oldPath];
+        this.settings.noteColors[newPath] = colors;
+        void this.saveSettings();
+    }
+
+    private forgetNoteColors(notePath: string): void {
+        if (!(notePath in this.settings.noteColors)) return;
+        delete this.settings.noteColors[notePath];
+        void this.saveSettings();
     }
 
     /** Saves open pads to the old folder, switches folder, then re-reads from the new one. */

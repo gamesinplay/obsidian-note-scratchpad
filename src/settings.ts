@@ -16,6 +16,13 @@ export interface NoteScratchpadSettings {
     brushSize: number | null;
     /** Background color of the drawing surface. */
     canvasBackground: string;
+    /** Pen and background colors kept per note, keyed by the note's path. */
+    noteColors: Record<string, NoteColors>;
+}
+
+export interface NoteColors {
+    pen: string;
+    background: string;
 }
 
 export const DEFAULT_SETTINGS: NoteScratchpadSettings = {
@@ -26,6 +33,7 @@ export const DEFAULT_SETTINGS: NoteScratchpadSettings = {
     brushColor: null,
     brushSize: null,
     canvasBackground: "#1b1b1b",
+    noteColors: {},
 };
 
 const FOLDER_DESC =
