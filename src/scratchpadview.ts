@@ -39,6 +39,7 @@ export class ScratchpadView extends ItemView {
     private penColorInput!: HTMLInputElement;
     private backgroundColorInput!: HTMLInputElement;
     private penSizeInput!: HTMLInputElement;
+    private undoButton!: HTMLButtonElement;
     private brushSize: number;
 
     private canvasHistory: ImageData[] = [];
@@ -292,6 +293,7 @@ export class ScratchpadView extends ItemView {
         this.textTab.setAttribute("aria-label", hasText ? "Text (has content)" : "Text (empty)");
         this.canvasTab.toggleClass("has-content", hasDrawing);
         this.canvasTab.setAttribute("aria-label", hasDrawing ? "Drawing (has content)" : "Drawing (empty)");
+        this.undoButton.disabled = !this.canUndoStroke();
     }
 
     private makeKeyboardClickable(el: HTMLElement, action: () => void): void {
@@ -520,9 +522,26 @@ export class ScratchpadView extends ItemView {
             if (this.hasDrawing()) this.markDrawingDirty();
         });
 
-        const clearButton = controls.createEl("button", { attr: { "aria-label": "Clear drawing" } });
+        const actions = controls.createDiv({ cls: "note-scratchpad-control-group" });
+        this.undoButton = actions.createEl("button", { attr: { "aria-label": "Undo last stroke" } });
+        setIcon(this.undoButton, "undo-2");
+        this.registerDomEvent(this.undoButton, "click", () => this.undoStroke());
+
+        const clearButton = actions.createEl("button", { attr: { "aria-label": "Clear drawing" } });
         setIcon(clearButton, "eraser");
         this.registerDomEvent(clearButton, "click", () => this.clearDrawing());
+    }
+
+    /** Takes back the most recent stroke; repeat to step further back. */
+    undoStroke(): void {
+        if (!this.target || this.canvasIndex <= 0) return;
+        // The canvas can only be redrawn while it is showing.
+        if (this.activeTab !== "canvas") this.showTab("canvas", false);
+        this.undoCanvas();
+    }
+
+    canUndoStroke(): boolean {
+        return this.target !== null && this.canvasIndex > 0;
     }
 
     clearDrawing(): void {

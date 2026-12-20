@@ -141,6 +141,17 @@ export default class NoteScratchpadPlugin extends Plugin {
         });
 
         this.addCommand({
+            id: "undo-stroke",
+            name: "Undo last drawing stroke",
+            checkCallback: (checking) => {
+                const view = this.getViews().find((v) => v.canUndoStroke());
+                if (!view) return false;
+                if (!checking) view.undoStroke();
+                return true;
+            },
+        });
+
+        this.addCommand({
             id: "clear-drawing",
             name: "Clear scratchpad drawing",
             checkCallback: (checking) => {

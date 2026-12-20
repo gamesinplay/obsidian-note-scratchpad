@@ -60,6 +60,7 @@ None of these has a default hotkey. Assign your own in **Settings → Hotkeys** 
 | Show drawing tab / Show text tab | Switches tabs |
 | Pin or unpin the scratchpad to the current note | Holds the pad on one note, or lets it follow again |
 | Copy selection to scratchpad | Appends the selected text to the pad (also in the editor's right-click menu) |
+| Undo last drawing stroke | Takes back the most recent stroke; repeat to step further back (also a button under the canvas) |
 | Clear scratchpad text / Clear scratchpad drawing | Empties that part of the pad |
 | Open the scratchpad's file as a note | Opens the pad's markdown file in the editor |
 

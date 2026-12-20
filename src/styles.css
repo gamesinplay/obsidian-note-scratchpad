@@ -141,3 +141,8 @@
 	background-color: var(--interactive-accent);
 	vertical-align: middle;
 }
+
+.note-scratchpad-controls button:disabled {
+	opacity: 0.4;
+	cursor: default;
+}
