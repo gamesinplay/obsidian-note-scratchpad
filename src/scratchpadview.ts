@@ -27,11 +27,11 @@ export class ScratchpadView extends ItemView {
     private pinned = false;
     private textDirty = false;
     private drawingDirty = false;
-    /** True when the oldest canvas undo step already contains a drawing. */
-    private baselineHasDrawing = false;
     private loadToken = 0;
 
     private drawing = false;
+    /** Whether the pen has left a mark since it went down. */
+    private strokeDrew = false;
     private lastX = 0;
     private lastY = 0;
     private brushColor: string;
@@ -43,6 +43,8 @@ export class ScratchpadView extends ItemView {
     private brushSize: number;
 
     private canvasHistory: ImageData[] = [];
+    /** For each undo step, whether the canvas was blank at that point. */
+    private canvasBlank: boolean[] = [];
     private canvasIndex = -1;
 
     private textHistory: string[] = [];
@@ -523,7 +525,7 @@ export class ScratchpadView extends ItemView {
         });
 
         const actions = controls.createDiv({ cls: "note-scratchpad-control-group" });
-        this.undoButton = actions.createEl("button", { attr: { "aria-label": "Undo last stroke" } });
+        this.undoButton = actions.createEl("button", { attr: { "aria-label": "Undo last stroke or clear" } });
         setIcon(this.undoButton, "undo-2");
         this.registerDomEvent(this.undoButton, "click", () => this.undoStroke());
 
@@ -532,7 +534,7 @@ export class ScratchpadView extends ItemView {
         this.registerDomEvent(clearButton, "click", () => this.clearDrawing());
     }
 
-    /** Takes back the most recent stroke; repeat to step further back. */
+    /** Takes back the most recent stroke or clear; repeat to step further back. */
     undoStroke(): void {
         if (!this.target || this.canvasIndex <= 0) return;
         // The canvas can only be redrawn while it is showing.
@@ -544,10 +546,22 @@ export class ScratchpadView extends ItemView {
         return this.target !== null && this.canvasIndex > 0;
     }
 
+    /** Wipes the drawing. The wipe is one more undo step, so it can be taken back. */
     clearDrawing(): void {
-        if (!this.target) return;
-        this.resetCanvas();
+        if (!this.target || !this.hasDrawing()) return;
+        // The canvas can only be read and redrawn while it is showing.
+        if (this.activeTab !== "canvas") this.showTab("canvas", false);
+        this.clearCanvasPixels();
+        this.saveCanvasSnapshot(true);
         this.markDrawingDirty();
+    }
+
+    private clearCanvasPixels(): void {
+        if (!this.ctx) return;
+        this.ctx.save();
+        this.ctx.setTransform(1, 0, 0, 1, 0, 0);
+        this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+        this.ctx.restore();
     }
 
     private markDrawingDirty(): void {
@@ -558,21 +572,16 @@ export class ScratchpadView extends ItemView {
     }
 
     private hasDrawing(): boolean {
-        return this.baselineHasDrawing || this.canvasIndex > 0;
+        return this.canvasIndex >= 0 && this.canvasBlank[this.canvasIndex] === false;
     }
 
     /** Blank canvas with a single blank undo step. */
     private resetCanvas(): void {
-        if (this.ctx) {
-            this.ctx.save();
-            this.ctx.setTransform(1, 0, 0, 1, 0, 0);
-            this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
-            this.ctx.restore();
-        }
+        this.clearCanvasPixels();
         this.canvasHistory = [];
+        this.canvasBlank = [];
         this.canvasIndex = -1;
-        this.baselineHasDrawing = false;
-        this.saveCanvasSnapshot();
+        this.saveCanvasSnapshot(true);
     }
 
     /** Puts a saved PNG on the canvas as the first undo step. */
@@ -594,8 +603,8 @@ export class ScratchpadView extends ItemView {
             if (!tempCtx) return;
             tempCtx.drawImage(img, 0, 0);
             this.canvasHistory = [tempCtx.getImageData(0, 0, temp.width, temp.height)];
+            this.canvasBlank = [false];
             this.canvasIndex = 0;
-            this.baselineHasDrawing = true;
             this.resizeCanvas();
             this.updateTabIndicators();
         };
@@ -643,6 +652,7 @@ export class ScratchpadView extends ItemView {
         e.preventDefault();
         if (!this.target) return;
         this.drawing = true;
+        this.strokeDrew = false;
         this.canvas.focus();
         const { x, y } = this.getPointerPosition(e);
         this.lastX = x;
@@ -661,6 +671,7 @@ export class ScratchpadView extends ItemView {
         this.ctx.moveTo(this.lastX, this.lastY);
         this.ctx.lineTo(x, y);
         this.ctx.stroke();
+        this.strokeDrew = true;
         this.lastX = x;
         this.lastY = y;
     };
@@ -669,6 +680,8 @@ export class ScratchpadView extends ItemView {
         e.preventDefault();
         if (!this.drawing) return;
         this.drawing = false;
+        // A tap that left no mark is not a stroke.
+        if (!this.strokeDrew) return;
         this.saveCanvasSnapshot();
         this.markDrawingDirty();
         // A drawing keeps the pen and background it was made with, even if never changed here.
@@ -724,7 +737,8 @@ export class ScratchpadView extends ItemView {
         this.ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
     }
 
-    private saveCanvasSnapshot(): void {
+    /** Adds the canvas as it is now to the undo stack. `blank` marks an empty canvas. */
+    private saveCanvasSnapshot(blank = false): void {
         if (!this.ctx || this.canvas.width === 0 || this.canvas.height === 0) return;
 
         this.ctx.save();
@@ -734,16 +748,17 @@ export class ScratchpadView extends ItemView {
 
         if (this.canvasIndex < this.canvasHistory.length - 1) {
             this.canvasHistory = this.canvasHistory.slice(0, this.canvasIndex + 1);
+            this.canvasBlank = this.canvasBlank.slice(0, this.canvasIndex + 1);
         }
 
         this.canvasHistory.push(snapshot);
+        this.canvasBlank.push(blank);
         this.canvasIndex = this.canvasHistory.length - 1;
 
         if (this.canvasHistory.length > MAX_CANVAS_HISTORY_SIZE) {
             this.canvasHistory.shift();
+            this.canvasBlank.shift();
             this.canvasIndex--;
-            // The oldest remaining step now comes after at least one stroke.
-            this.baselineHasDrawing = true;
         }
     }
 

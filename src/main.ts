@@ -142,7 +142,7 @@ export default class NoteScratchpadPlugin extends Plugin {
 
         this.addCommand({
             id: "undo-stroke",
-            name: "Undo last drawing stroke",
+            name: "Undo last drawing stroke or clear",
             checkCallback: (checking) => {
                 const view = this.getViews().find((v) => v.canUndoStroke());
                 if (!view) return false;
