@@ -1,6 +1,6 @@
 {
 	"name": "obsidian-note-scratchpad",
-	"version": "1.0.3",
+	"version": "1.0.2",
 	"description": "Obsidian plugin that keeps a separate sidebar scratchpad (text and freehand drawing) for every note.",
 	"main": "main.js",
 	"scripts": {
