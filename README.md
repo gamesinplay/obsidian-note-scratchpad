@@ -26,14 +26,12 @@ A pad's file is created the first time you write or draw in it, and removed (sen
 
 ## Installation
 
-Note Scratchpad is not in the Obsidian community plugin directory. Install it one of these ways.
+Note Scratchpad is in the Obsidian community plugin directory.
 
-### With BRAT
+1. In Obsidian, open **Settings → Community plugins** and select **Browse**.
+2. Search for **Note Scratchpad** and select **Install**, then **Enable**.
 
-1. Install and enable the **BRAT** community plugin.
-2. Run the command **BRAT: Add a beta plugin for testing**.
-3. Enter `gamesinplay/obsidian-note-scratchpad`.
-4. Enable **Note Scratchpad** in **Settings → Community plugins**.
+You can also start from its [directory page](https://community.obsidian.md/plugins/note-scratchpad) and select **Add to Obsidian**.
 
 ### Manually
 
