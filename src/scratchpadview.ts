@@ -943,9 +943,9 @@ function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
 const PALETTE: ReadonlyArray<readonly [string, string]> = [
     ["White", "#ffffff"],
     ["Light gray", "#d0d0d0"],
-    ["Gray", "#808080"],
+    ["Gray", "#868e96"],
+    ["Dark gray", "#495057"],
     ["Charcoal", "#1b1b1b"],
-    ["Black", "#000000"],
     ["Cream", "#fdf6e3"],
     ["Brown", "#8b5a2b"],
     ["Red", "#e03131"],
@@ -953,8 +953,8 @@ const PALETTE: ReadonlyArray<readonly [string, string]> = [
     ["Yellow", "#ffd43b"],
     ["Green", "#2f9e44"],
     ["Teal", "#0c8599"],
-    ["Blue", "#1971c2"],
-    ["Navy", "#14213d"],
+    ["Light blue", "#4dabf7"],
+    ["Blue", "#1c4fd8"],
     ["Purple", "#7048e8"],
     ["Pink", "#e64980"],
 ];
