@@ -148,9 +148,11 @@
 	cursor: default;
 }
 
-/* Round button showing the current pen or background color */
-.note-scratchpad-swatch-button,
-.note-scratchpad-palette-swatch {
+/* Round button showing the current pen or background color.
+   The selectors are deliberately specific: Obsidian styles every button with a
+   background of its own, and these have to win over that. */
+.note-scratchpad-container .note-scratchpad-controls button.note-scratchpad-swatch-button,
+.note-scratchpad-container .note-scratchpad-controls button.note-scratchpad-palette-swatch {
 	width: 26px;
 	height: 26px;
 	min-width: 26px;
@@ -158,12 +160,17 @@
 	border-radius: 50%;
 	border: 2px solid var(--background-modifier-border);
 	background-color: var(--note-scratchpad-swatch, transparent);
+	background-image: none;
 	box-shadow: none;
 	cursor: var(--cursor);
 }
 
-.note-scratchpad-swatch-button:hover,
-.note-scratchpad-palette-swatch:hover {
+.note-scratchpad-container .note-scratchpad-controls button.note-scratchpad-swatch-button:hover,
+.note-scratchpad-container .note-scratchpad-controls button.note-scratchpad-swatch-button:focus,
+.note-scratchpad-container .note-scratchpad-controls button.note-scratchpad-swatch-button:active,
+.note-scratchpad-container .note-scratchpad-controls button.note-scratchpad-palette-swatch:hover,
+.note-scratchpad-container .note-scratchpad-controls button.note-scratchpad-palette-swatch:focus,
+.note-scratchpad-container .note-scratchpad-controls button.note-scratchpad-palette-swatch:active {
 	background-color: var(--note-scratchpad-swatch, transparent);
 	border-color: var(--text-muted);
 }
@@ -190,19 +197,21 @@
 	justify-items: center;
 }
 
-.note-scratchpad-palette-swatch {
+.note-scratchpad-container .note-scratchpad-controls button.note-scratchpad-palette-swatch {
 	width: 30px;
 	height: 30px;
 	min-width: 30px;
 }
 
-.note-scratchpad-palette-swatch.is-selected {
+.note-scratchpad-container .note-scratchpad-controls button.note-scratchpad-palette-swatch.is-selected,
+.note-scratchpad-container .note-scratchpad-controls button.note-scratchpad-palette-swatch.is-selected:hover,
+.note-scratchpad-container .note-scratchpad-controls button.note-scratchpad-palette-swatch.is-selected:focus {
 	border-color: var(--interactive-accent);
 	box-shadow: 0 0 0 2px var(--interactive-accent);
 }
 
-.note-scratchpad-palette-swatch:focus-visible,
-.note-scratchpad-swatch-button:focus-visible {
+.note-scratchpad-container .note-scratchpad-controls button.note-scratchpad-palette-swatch:focus-visible,
+.note-scratchpad-container .note-scratchpad-controls button.note-scratchpad-swatch-button:focus-visible {
 	outline: 2px solid var(--interactive-accent);
 	outline-offset: 2px;
 }
