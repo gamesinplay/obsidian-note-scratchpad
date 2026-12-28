@@ -45,7 +45,7 @@ Note Scratchpad has its own plugin id, so it can be installed alongside the orig
 
 Open the scratchpad from the command palette (**Note Scratchpad: Open and focus the scratchpad**) or with the Note Scratchpad icon (a page with a pen squiggle) in the ribbon. The name of the note the pad belongs to is shown at the top, next to the pin.
 
-The pane has two tabs, **Drawing** and **Text**. It opens on Drawing unless you choose Text in the settings. A dot appears on a tab when it holds something, so you can see that a note has text even while the drawing is showing. Under the canvas you can set the pen color, pen size, and background color. All three stay with each note: a note keeps what it was last drawn or set with, and a note that has none starts with the values you chose most recently.
+The pane has two tabs, **Drawing** and **Text**. It opens on Drawing unless you choose Text in the settings. A dot appears on a tab when it holds something, so you can see that a note has text even while the drawing is showing. Under the canvas you can set the pen color, pen size, and background color. The two round color buttons open a small palette; choosing a color applies it and closes the palette. All three stay with each note: a note keeps what it was last drawn or set with, and a note that has none starts with the values you chose most recently.
 
 ### Commands
 

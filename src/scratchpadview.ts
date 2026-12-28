@@ -36,8 +36,11 @@ export class ScratchpadView extends ItemView {
     private lastY = 0;
     private brushColor: string;
     private backgroundColor: string;
-    private penColorInput!: HTMLInputElement;
-    private backgroundColorInput!: HTMLInputElement;
+    private penSwatch!: HTMLButtonElement;
+    private backgroundSwatch!: HTMLButtonElement;
+    private controlsEl!: HTMLElement;
+    /** The open color palette, if any, and the button that opened it. */
+    private palette: { el: HTMLElement; trigger: HTMLElement } | null = null;
     private penSizeInput!: HTMLInputElement;
     private undoButton!: HTMLButtonElement;
     private brushSize: number;
@@ -449,8 +452,8 @@ export class ScratchpadView extends ItemView {
         this.backgroundColor = saved?.background ?? this.plugin.settings.canvasBackground;
         this.brushSize = saved?.size ?? this.plugin.settings.brushSize ?? this.getBrushSizeFromCSS();
         this.penSizeInput.value = this.brushSize.toString();
-        this.penColorInput.value = this.brushColor;
-        this.backgroundColorInput.value = this.backgroundColor;
+        this.closePalette();
+        this.updateSwatches();
         this.applyCanvasBackground();
     }
 
@@ -475,21 +478,14 @@ export class ScratchpadView extends ItemView {
     private setupCanvasControls(container: HTMLElement) {
         const controls = container.createDiv({ cls: "note-scratchpad-controls" });
 
+        this.controlsEl = controls;
+
         const penGroup = controls.createDiv({ cls: "note-scratchpad-control-group" });
         setIcon(penGroup.createSpan({ cls: "note-scratchpad-control-icon" }), "pen");
-        const colorInput = (this.penColorInput = penGroup.createEl("input", {
-            type: "color",
-            value: this.brushColor,
-            attr: { "aria-label": "Pen color" },
+        this.penSwatch = this.createSwatchButton(penGroup, "Pen color", () => ({
+            current: this.brushColor,
+            pick: (color) => this.setPenColor(color),
         }));
-        this.registerDomEvent(colorInput, "input", () => {
-            this.brushColor = colorInput.value;
-        });
-        this.registerDomEvent(colorInput, "change", () => {
-            this.plugin.settings.brushColor = colorInput.value;
-            this.rememberNoteColors();
-            void this.plugin.saveSettings();
-        });
 
         const sizeSlider = (this.penSizeInput = penGroup.createEl("input", {
             type: "range",
@@ -507,22 +503,19 @@ export class ScratchpadView extends ItemView {
 
         const backgroundGroup = controls.createDiv({ cls: "note-scratchpad-control-group" });
         setIcon(backgroundGroup.createSpan({ cls: "note-scratchpad-control-icon" }), "paint-bucket");
-        const backgroundInput = (this.backgroundColorInput = backgroundGroup.createEl("input", {
-            type: "color",
-            value: this.backgroundColor,
-            attr: { "aria-label": "Background color" },
+        this.backgroundSwatch = this.createSwatchButton(backgroundGroup, "Background color", () => ({
+            current: this.backgroundColor,
+            pick: (color) => this.setBackgroundColor(color),
         }));
-        this.registerDomEvent(backgroundInput, "input", () => {
-            this.backgroundColor = backgroundInput.value;
-            this.applyCanvasBackground();
+
+        // A tap or click anywhere outside an open palette closes it.
+        this.registerDomEvent(activeDocument, "pointerdown", (evt: PointerEvent) => {
+            const target = evt.target as Node | null;
+            if (!this.palette || !target) return;
+            if (this.palette.el.contains(target) || this.palette.trigger.contains(target)) return;
+            this.closePalette();
         });
-        this.registerDomEvent(backgroundInput, "change", () => {
-            this.plugin.settings.canvasBackground = backgroundInput.value;
-            this.rememberNoteColors();
-            void this.plugin.saveSettings();
-            // The saved picture includes the background, so save it again in the new color.
-            if (this.hasDrawing()) this.markDrawingDirty();
-        });
+        this.updateSwatches();
 
         const actions = controls.createDiv({ cls: "note-scratchpad-control-group" });
         this.undoButton = actions.createEl("button", { attr: { "aria-label": "Undo last stroke or clear" } });
@@ -532,6 +525,120 @@ export class ScratchpadView extends ItemView {
         const clearButton = actions.createEl("button", { attr: { "aria-label": "Clear drawing" } });
         setIcon(clearButton, "eraser");
         this.registerDomEvent(clearButton, "click", () => this.clearDrawing());
+    }
+
+    // ----- Color palette -----
+
+    private setPenColor(color: string): void {
+        this.brushColor = color;
+        this.plugin.settings.brushColor = color;
+        this.updateSwatches();
+        this.rememberNoteColors();
+        void this.plugin.saveSettings();
+    }
+
+    private setBackgroundColor(color: string): void {
+        this.backgroundColor = color;
+        this.plugin.settings.canvasBackground = color;
+        this.updateSwatches();
+        this.applyCanvasBackground();
+        this.rememberNoteColors();
+        void this.plugin.saveSettings();
+        // The saved picture includes the background, so save it again in the new color.
+        if (this.hasDrawing()) this.markDrawingDirty();
+    }
+
+    private updateSwatches(): void {
+        this.penSwatch.style.setProperty("--note-scratchpad-swatch", this.brushColor);
+        this.backgroundSwatch.style.setProperty("--note-scratchpad-swatch", this.backgroundColor);
+    }
+
+    /** A round button showing a color; pressing it opens the palette to change that color. */
+    private createSwatchButton(
+        parent: HTMLElement,
+        label: string,
+        binding: () => { current: string; pick: (color: string) => void }
+    ): HTMLButtonElement {
+        const button = parent.createEl("button", {
+            cls: "note-scratchpad-swatch-button",
+            attr: { "aria-label": label, "aria-haspopup": "true" },
+        });
+        this.registerDomEvent(button, "click", () => {
+            if (this.palette?.trigger === button) {
+                this.closePalette();
+                return;
+            }
+            const { current, pick } = binding();
+            this.openPalette(button, label, current, pick);
+        });
+        return button;
+    }
+
+    /**
+     * Opens the color palette above the controls. Choosing a swatch applies it and closes
+     * the palette at once; Done, Escape, or a tap outside closes it too.
+     */
+    private openPalette(
+        trigger: HTMLElement,
+        label: string,
+        current: string,
+        pick: (color: string) => void
+    ): void {
+        this.closePalette();
+        const el = this.controlsEl.createDiv({
+            cls: "note-scratchpad-palette",
+            attr: { role: "dialog", "aria-label": label },
+        });
+        this.palette = { el, trigger };
+
+        const grid = el.createDiv({ cls: "note-scratchpad-palette-grid" });
+        let selected: HTMLButtonElement | null = null;
+        for (const [name, color] of PALETTE) {
+            const swatch = grid.createEl("button", {
+                cls: "note-scratchpad-palette-swatch",
+                attr: { "aria-label": name },
+            });
+            swatch.style.setProperty("--note-scratchpad-swatch", color);
+            if (color.toLowerCase() === current.toLowerCase()) {
+                swatch.addClass("is-selected");
+                selected = swatch;
+            }
+            swatch.addEventListener("click", () => {
+                pick(color);
+                this.closePalette(true);
+            });
+        }
+
+        const footer = el.createDiv({ cls: "note-scratchpad-palette-footer" });
+        const customLabel = footer.createEl("label", { cls: "note-scratchpad-palette-custom", text: "Other" });
+        const custom = customLabel.createEl("input", {
+            type: "color",
+            value: current,
+            attr: { "aria-label": `${label}: other color` },
+        });
+        // The system color chooser is not ours to close, so it only applies the color;
+        // the Done button beside it closes the palette.
+        custom.addEventListener("input", () => pick(custom.value));
+        const done = footer.createEl("button", { text: "Done" });
+        done.addEventListener("click", () => this.closePalette(true));
+
+        el.addEventListener("keydown", (evt: KeyboardEvent) => {
+            if (evt.key === "Escape") {
+                evt.preventDefault();
+                evt.stopPropagation();
+                this.closePalette(true);
+            }
+        });
+
+        (selected ?? grid.querySelector("button"))?.focus();
+    }
+
+    private closePalette(returnFocus = false): void {
+        if (!this.palette) return;
+        const { el, trigger } = this.palette;
+        this.palette = null;
+        el.remove();
+        if (returnFocus) trigger.focus();
     }
 
     /** Takes back the most recent stroke or clear; repeat to step further back. */
@@ -831,3 +938,23 @@ function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
     copy.set(bytes);
     return copy.buffer;
 }
+
+/** Colors offered in the palette, for both pen and background. */
+const PALETTE: ReadonlyArray<readonly [string, string]> = [
+    ["White", "#ffffff"],
+    ["Light gray", "#d0d0d0"],
+    ["Gray", "#808080"],
+    ["Charcoal", "#1b1b1b"],
+    ["Black", "#000000"],
+    ["Cream", "#fdf6e3"],
+    ["Brown", "#8b5a2b"],
+    ["Red", "#e03131"],
+    ["Orange", "#f08c00"],
+    ["Yellow", "#ffd43b"],
+    ["Green", "#2f9e44"],
+    ["Teal", "#0c8599"],
+    ["Blue", "#1971c2"],
+    ["Navy", "#14213d"],
+    ["Purple", "#7048e8"],
+    ["Pink", "#e64980"],
+];
