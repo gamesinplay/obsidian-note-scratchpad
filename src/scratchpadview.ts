@@ -576,7 +576,7 @@ export class ScratchpadView extends ItemView {
 
     /**
      * Opens the color palette above the controls. Choosing a swatch applies it and closes
-     * the palette at once; Done, Escape, or a tap outside closes it too.
+     * the palette at once; Done, Escape, or a tap outside closes it without a change.
      */
     private openPalette(
         trigger: HTMLElement,
@@ -610,15 +610,6 @@ export class ScratchpadView extends ItemView {
         }
 
         const footer = el.createDiv({ cls: "note-scratchpad-palette-footer" });
-        const customLabel = footer.createEl("label", { cls: "note-scratchpad-palette-custom", text: "Other" });
-        const custom = customLabel.createEl("input", {
-            type: "color",
-            value: current,
-            attr: { "aria-label": `${label}: other color` },
-        });
-        // The system color chooser is not ours to close, so it only applies the color;
-        // the Done button beside it closes the palette.
-        custom.addEventListener("input", () => pick(custom.value));
         const done = footer.createEl("button", { text: "Done" });
         done.addEventListener("click", () => this.closePalette(true));
 
