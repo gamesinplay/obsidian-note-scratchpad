@@ -2,6 +2,8 @@
 
 **Note Scratchpad** is an Obsidian plugin that gives every note its own scratchpad in the sidebar: a canvas for freehand drawing and a text area for quick jottings. The scratchpad follows the note you are working in, so each daily note (or any other note) has a pad of its own.
 
+![A physics note open in Obsidian, with its scratchpad in the sidebar showing a colored sketch of the launch angle and flight paths](media/overview.png)
+
 This is a fork of [Scratchpad](https://github.com/kvh03/obsidian-scratchpad) by KVH, which provides a single scratchpad shared by the whole vault. See [Credits](#credits).
 
 ## What it does
@@ -12,6 +14,26 @@ This is a fork of [Scratchpad](https://github.com/kvh03/obsidian-scratchpad) by 
 - **Pin.** Hold the scratchpad on one note while you move around the vault.
 - **Stays with its note.** Renaming or moving a note moves its pad; deleting a note sends its pad to the trash (optional).
 - **Keyboard commands** for everything except the drawing itself.
+
+## A quick tour
+
+### Draw it or type it
+
+Every pad has a **Drawing** tab and a **Text** tab. Pick a pen color, pen size and background for the sketch, and type everything else.
+
+![Three views of one note's scratchpad: a colored garden sketch, the pen color palette open over it, and the Text tab with typed notes](media/draw-and-type.png)
+
+### Keep loose ends out of the note
+
+Reference numbers, half-formed questions and shopping lists can go in the pad, so the note itself stays tidy.
+
+![A daily note with a short task list, and its scratchpad beside it holding quick typed reminders](media/text-notes.png)
+
+### Collect from other notes
+
+Pin the pad to one note, then open any other. **Copy selection to scratchpad** adds the selected text to the pinned pad.
+
+![A note about bridges with a sentence selected, and the pinned scratchpad of another note, Essay outline, holding that sentence and two others](media/pin-and-collect.png)
 
 ## Where scratchpads are stored
 
