@@ -46,10 +46,6 @@ Pads live in a folder you choose (default `Scratchpads`). The note's own folders
 
 A pad's file is created the first time you write or draw in it, and removed (sent to the trash) when you clear it, so empty pads leave no files behind.
 
-Because they are ordinary files, you can embed a drawing or a pad's text in any note:
-
-![The Scratchpads folder in the file explorer, next to a note that embeds a scratchpad's drawing and its text](https://raw.githubusercontent.com/gamesinplay/obsidian-note-scratchpad/main/media/files.png)
-
 ## Installation
 
 Note Scratchpad is in the Obsidian community plugin directory.
